@@ -1,0 +1,11 @@
+node_modules/
+dist/
+交付/
+.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.taste-skill/
+.DS_Store
+.env*
+!.env.example

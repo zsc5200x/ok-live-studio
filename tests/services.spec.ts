@@ -1,0 +1,200 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openFromBrand } from './helpers'
+
+const storageKey = 'ok-live-studio.preferences.v1'
+const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const input = (page: Page, name: string) => page.getByRole('dialog').getByRole('textbox', { name, exact: true })
+const app = (page: Page, name: string) => page.locator('.app-options button[data-app=' + name + ']')
+const card = (page: Page) => page.locator('.service-content .service-sheet')
+const read = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}'), storageKey)
+
+test('四个 SVG 应用图标分别切换四条服务说明，动效跟随工作台和系统设置', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await expect(btn(page,'直播资料')).toHaveCount(0)
+  await expect(btn(page,'保存设置')).toHaveCount(0)
+  await expect(card(page).locator('.service-line')).toHaveText([
+    '免费安装部署', '排查频繁重连问题', '手把手教你用 GPT', '教你上传文件和图片',
+  ])
+  const options = page.locator('.app-options')
+  const names = () => options.evaluate(el => el.getAnimations({ subtree: true })
+    .filter((a): a is CSSAnimation => a instanceof CSSAnimation && a.playState === 'running')
+    .map(a => a.animationName))
+  await expect.poll(names).toEqual(expect.arrayContaining(['app-orbit','app-breathe','app-glide','app-rays','app-spark']))
+  const tints = new Set<string>()
+  for (const [id, title] of [['uu','远程协助'],['claude','写作入门'],['gemini','图文助手'],['chatgpt','个人安装']]) {
+    await app(page,id).click()
+    await expect(options.locator('[aria-pressed=true]')).toHaveCount(1)
+    await expect(app(page,id)).toHaveAttribute('aria-pressed','true')
+    await expect(app(page,id).locator('svg image')).toHaveAttribute('href', /^data:image\/svg\+xml/)
+    await expect(card(page)).toHaveAttribute('data-app',id)
+    await expect(card(page).locator('strong')).toHaveText(title)
+    await expect(card(page).locator('.service-line')).toHaveCount(4)
+    tints.add(await card(page).locator('.service-heading').evaluate(el => getComputedStyle(el).backgroundColor))
+  }
+  expect(tints.size).toBe(4)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(names).toEqual([])
+  await openFromBrand(page,'工作台设置')
+  await page.getByRole('switch', {name:'界面动效'}).click()
+  await btn(page,'完成').click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.reload()
+  await expect(options).toBeVisible()
+  await expect.poll(names).toEqual([])
+})
+
+test('点说明定位到对应输入框，预览、取消、恢复示例、改名和保存互不串卡', async ({ page }) => {
+  await page.goto('/')
+  await app(page,'claude').press('Enter')
+  await card(page).locator('.service-line').last().press('Enter')
+  const fourth = input(page,'第4条说明')
+  await expect(fourth).toBeFocused()
+  await fourth.fill('临时草稿')
+  await expect(page.locator('.service-preview')).toContainText('临时草稿')
+  await page.keyboard.press('Escape')
+  await expect(card(page)).not.toContainText('临时草稿')
+  await app(page,'claude').click()
+  const name = input(page,'应用名称')
+  const title = input(page,'卡片标题')
+  const save = btn(page,'保存文案')
+  await expect(name).toBeFocused()
+  await name.fill(' ')
+  await expect(save).toBeDisabled()
+  await name.fill('写作助手')
+  await title.fill('')
+  await expect(save).toBeDisabled()
+  await title.fill(' 选题辅导 ')
+  for (let i = 1; i <= 4; i++) await input(page,'第' + i + '条说明').fill(' ')
+  await expect(save).toBeDisabled()
+  await fourth.fill(' 一起拆解长文 ')
+  await save.click()
+  await expect(card(page).locator('.service-line')).toHaveText(['一起拆解长文'])
+  await page.reload()
+  await expect(app(page,'claude')).toHaveAccessibleName('写作助手 · Claude')
+  await expect(app(page,'claude')).toHaveAttribute('aria-pressed','true')
+  await expect(card(page).locator('strong')).toHaveText('选题辅导')
+  await card(page).locator('.service-line').click()
+  await expect(fourth).toBeFocused()
+  await btn(page,'恢复示例').click()
+  await expect(page.locator('.service-preview')).toContainText('写作入门')
+  await btn(page,'取消').click()
+  await expect(card(page)).toContainText('一起拆解长文')
+  await app(page,'chatgpt').click()
+  await expect(card(page)).toContainText('个人安装')
+  await app(page,'claude').click()
+  await expect(card(page)).toContainText('一起拆解长文')
+  await card(page).locator('.service-heading').click()
+  await expect(title).toBeFocused()
+  await btn(page,'恢复示例').click()
+  await save.click()
+  await expect(card(page).locator('.service-line')).toHaveCount(4)
+  await expect(app(page,'claude')).toHaveText('Claude')
+})
+
+test('旧设置与三条说明平滑升级，单张服务卡损坏时保留其他应用、直播资料和场景', async ({ page }) => {
+  await page.goto('/')
+  await expect(card(page)).toBeVisible()
+  const original = await read(page)
+  const legacy = {
+    ...original, header: { title:'保留我的品牌', subtitle:'保留副标题' },
+    info: { ...original.info, announcement:'旧版直播公告' }, services: undefined, footer: undefined,
+    current: original.scenes[1].id,
+  }
+  const load = async (config: unknown) => {
+    await page.evaluate(([key, data]) => localStorage.setItem(key, data), [storageKey, JSON.stringify(config)])
+    await page.reload()
+    await expect(card(page)).toBeVisible()
+  }
+  await load(legacy)
+  await expect(card(page).locator('.service-line')).toHaveCount(4)
+  await expect(page.locator('.footer-note')).toHaveText('可插队')
+  const cards = original.services.cards
+  cards.chatgpt.lines = cards.chatgpt.lines.slice(0,3)
+  cards.uu.lines = ['保留第一条','','保留第三条']
+  cards.claude.lines = [null,0,{}]
+  cards.gemini.title = '自定义图文'
+  await load({ ...legacy, services: { selected:'uu', cards } })
+  await expect(card(page).locator('.service-line')).toHaveText(['保留第一条','保留第三条'])
+  await card(page).locator('.service-heading').click()
+  await expect(input(page,'第4条说明')).toHaveValue('')
+  await input(page,'第4条说明').fill('补一条')
+  await btn(page,'保存文案').click()
+  await expect(card(page).locator('.service-line')).toHaveCount(3)
+  const result = await read(page)
+  expect(result.info).toEqual(legacy.info)
+  expect(result.header).toEqual(legacy.header)
+  expect(result.scenes).toEqual(legacy.scenes)
+  expect(result.current).toEqual(legacy.current)
+  expect(result.services.cards.gemini.title).toBe('自定义图文')
+  expect(result.services.cards.uu.lines).toEqual(['保留第一条','','保留第三条','补一条'])
+  expect(result.services.cards.chatgpt.lines[3]).toBe('教你上传文件和图片')
+  expect(result.services.cards.claude.lines[0]).toBe('安装 Claude 桌面版')
+})
+
+test('底部艺术字支持实时预览、取消、单独修改短句和刷新后恢复', async ({ page }) => {
+  await page.goto('/')
+  const edit = btn(page,'编辑底部文字')
+  const main = input(page,'底部主文案')
+  const note = input(page,'右侧短句')
+  const save = btn(page,'保存文字')
+  await expect(edit.locator('.footer-copy')).toHaveText('安装完全由本人自愿，不送礼也可正常排队')
+  await expect(edit.locator('.footer-note')).toHaveText('可插队')
+  await edit.press('Enter')
+  await expect(main).toBeFocused()
+  await main.fill(' ')
+  await expect(save).toBeDisabled()
+  await main.fill('临时改动')
+  await expect(page.locator('.footer-preview')).toContainText('临时改动')
+  await page.keyboard.press('Escape')
+  await expect(edit).not.toContainText('临时改动')
+  await edit.click()
+  await main.fill(' 按顺序排队，感谢耐心等待 ')
+  await note.fill(' 排队中 ')
+  await save.click()
+  await page.reload()
+  await expect(edit.locator('.footer-copy')).toHaveText('按顺序排队，感谢耐心等待')
+  await expect(edit.locator('.footer-note')).toHaveText('排队中')
+  await expect(edit.locator('svg')).toBeVisible()
+  await edit.click()
+  await note.fill('  ')
+  await expect(page.locator('.footer-preview .footer-note')).toHaveCount(0)
+  await note.press('Enter')
+  await page.reload()
+  await expect(edit.locator('.footer-copy')).toHaveText('按顺序排队，感谢耐心等待')
+  await expect(edit.locator('.footer-note, svg')).toHaveCount(0)
+  await expect(page.locator('.header-artwork-title')).toHaveText('智能直播工作台')
+})
+
+test('最长四条说明和底部文字在电脑、平板、手机不重叠、不截断', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion:'reduce' })
+  await page.goto('/')
+  await card(page).locator('.service-heading').click()
+  await input(page,'应用名称').fill('远程安装与使用指导课')
+  await input(page,'卡片标题').fill('安装服务'.repeat(4).slice(0,14))
+  for (let i = 1; i <= 4; i++) await input(page,'第' + i + '条说明').fill('四条说明'.repeat(6))
+  await btn(page,'保存文案').click()
+  await btn(page,'编辑底部文字').click()
+  await input(page,'底部主文案').fill('请按顺序排队参加体验'.repeat(4))
+  await input(page,'右侧短句').fill('感谢配合'.repeat(3))
+  await btn(page,'保存文字').click()
+  for (const [width, height] of [[1725,1223],[1366,768],[1163,973],[1001,700],[768,1024],[690,950],[390,844],[320,700]]) {
+    await page.setViewportSize({width,height})
+    const issues = await page.evaluate(() => {
+      const bad: string[] = []
+      if (document.documentElement.scrollWidth > innerWidth) bad.push('页面横向滚动')
+      const elements = document.querySelectorAll<HTMLElement>('.app-options button > span, .service-line > span:last-child, .service-heading strong, .footer-copy, .footer-note')
+      for (const el of elements) {
+        const b = el.getBoundingClientRect(), parent = el.parentElement!.getBoundingClientRect()
+        if (b.left < parent.left - 1 || b.right > parent.right + 1 || b.top < parent.top - 1 ||
+            b.bottom > parent.bottom + 1 || el.scrollWidth > el.clientWidth + 1 ||
+            el.scrollHeight > el.clientHeight + 1) bad.push(el.textContent ?? '')
+      }
+      const footer = document.querySelector('.footer-artwork')!.getBoundingClientRect()
+      if (footer.top < document.querySelector('.station')!.getBoundingClientRect().bottom ||
+          footer.left < 0 || footer.right > innerWidth || (innerWidth > 1000 && footer.bottom > innerHeight + 1)) bad.push('底部超出可用区域')
+      return bad
+    })
+    expect(issues, width + ' 像素').toEqual([])
+  }
+})

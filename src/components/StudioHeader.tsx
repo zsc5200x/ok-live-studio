@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { BookOpenText, FolderOpen, ScanEye, SquarePen } from 'lucide-react'
+import { useStudio } from '../core/studio'
+import { ratios, type Ratio } from '../core/model'
+import { Actions, Avatar, IconButton, Modal, Select, Toggle } from './ui'
+import MediaLibrary from './MediaLibrary'
+import BrandMark from './BrandMark'
+
+function Profile() {
+  const { prefs, patch, close, notify } = useStudio()
+  const [name, setName] = useState(prefs.profile.name)
+  const [avatar, select] = useState(prefs.profile.avatar)
+  return <Modal title="主播资料" onClose={close}>
+    <form className="form" onSubmit={e => {
+      e.preventDefault()
+      patch({ profile: { name: name.trim(), avatar } })
+      close(); notify('主播资料已更新')
+    }}>
+      <label className="field">主播昵称
+        <input value={name} data-initial maxLength={12} onChange={e => setName(e.target.value)} />
+      </label>
+      <div className="field">选择头像<div className="avatar-grid">
+        {Array.from({ length: 9 }, (_, i) => <button key={i} type="button" aria-label={'头像 ' + (i + 1)} aria-pressed={i === avatar}
+          onClick={() => select(i)}><Avatar id={i} /></button>)}
+      </div></div>
+      <Actions cancel={close} confirm="保存资料" disabled={!name.trim()} />
+    </form>
+  </Modal>
+}
+function Preferences() {
+  const { prefs, patch, close, open } = useStudio()
+  return <Modal title="工作台设置" onClose={close}>
+    <p className="muted">当前为本地演示。所有设置自动保存在此浏览器中。</p>
+    <div className="settings-row">预览比例<Select label="选择预览比例" choices={Object.keys(ratios)} value={prefs.ratio}
+      onChange={v => patch({ ratio: v as Ratio })} /></div>
+    <div className="settings-row">画面适配<Select label="画面适配" choices={['填满画面', '完整显示']}
+      value={prefs.fit === 'cover' ? '填满画面' : '完整显示'} onChange={v => patch({ fit: v === '填满画面' ? 'cover' : 'contain' })} /></div>
+    <Toggle label="自动更新模拟数据" checked={prefs.running} onChange={running => patch({ running })} />
+    <Toggle label="水平镜像" checked={prefs.mirror} onChange={mirror => patch({ mirror })} />
+    <Toggle label="界面动效" checked={prefs.motion} onChange={motion => patch({ motion })} />
+    <div className="actions">
+      <button className="btn subtle" onClick={() => open('sprites')}>精灵设置</button>
+      <button className="btn subtle" onClick={() => open('mixer')}>混音设置</button>
+      <button className="btn primary" onClick={close}>完成</button>
+    </div>
+  </Modal>
+}
+function HeaderEditor() {
+  const { prefs, patch, close, notify } = useStudio()
+  const [title, setTitle] = useState(prefs.header.title)
+  const [subtitle, setSubtitle] = useState(prefs.header.subtitle)
+  return <Modal title="编辑顶部文字" onClose={close}>
+    <form className="form" onSubmit={e => {
+      e.preventDefault()
+      if (!title.trim()) return
+      patch({ header: { title: title.trim(), subtitle: subtitle.trim() } })
+      close(); notify('顶部文字已更新')
+    }}>
+      <label className="field">主标题
+        <input data-initial maxLength={28} value={title} onChange={e => setTitle(e.target.value)} />
+      </label>
+      <label className="field">副标题
+        <input maxLength={36} value={subtitle} onChange={e => setSubtitle(e.target.value)} />
+      </label>
+      <Actions cancel={close} confirm="保存文字" disabled={!title.trim()} />
+    </form>
+  </Modal>
+}
+export default function StudioHeader() {
+  const { prefs, open, dialog, close } = useStudio()
+  return <header className="studio-header">
+    <a className="skip-link" href="#top">跳到工作区</a>
+    <div className="logo-column">
+      <IconButton label="关于智能直播工作台" className="brand" onClick={() => open('about')}>
+        <BrandMark />
+      </IconButton>
+    </div>
+    <button type="button" className="header-artwork" aria-label="编辑顶部文字" title="编辑顶部文字" onClick={() => open('header')}>
+      <span className="header-artwork-title">{prefs.header.title}</span>
+      {prefs.header.subtitle && <span className="header-artwork-subtitle"><span>{prefs.header.subtitle}</span></span>}
+    </button>
+    {dialog === 'header' && <HeaderEditor />}
+    {dialog === 'settings' && <Preferences />}
+    {dialog === 'account' && <Profile />}
+    {(dialog === 'library' || dialog === 'recordings') && <MediaLibrary key={dialog} />}
+    {dialog === 'about' && <Modal title="智能直播工作台" onClose={close}>
+      <p className="muted">这里可以实时预览窗口和分析声音。开始直播只会启动本机计时，不会对外推流。系统监测和混音器电平为模拟数据。</p>
+      <div className="help-row"><ScanEye /><span>在“素材来源”里点“捕获窗口”选择共享画面。勾选共享音频即可同步声音律动，也可单独点“开启收音”。</span></div>
+      <div className="help-row"><FolderOpen /><span>上传图片或视频，替换当前场景的画面。</span></div>
+      <div className="help-row"><ScanEye /><span>双击预览进入全屏，将鼠标移至画面上可调整比例。</span></div>
+      <div className="help-row"><SquarePen /><span>点应用图标切换服务卡，点卡片、顶部或底部的文字即可编辑。在“直播控制”里点“批量编辑”可修改直播资料。</span></div>
+      <div className="help-row"><BookOpenText /><span>录制后可在本地录像中回看和下载无声视频。</span></div>
+      <div className="actions">
+        <button className="btn subtle" onClick={() => open('library')}>打开素材库</button>
+        <button className="btn subtle" onClick={() => open('account')}>主播资料</button>
+        <button className="btn subtle" onClick={() => open('settings')}>工作台设置</button>
+        <button className="btn primary" onClick={close}>返回工作台</button>
+      </div>
+    </Modal>}
+  </header>
+}

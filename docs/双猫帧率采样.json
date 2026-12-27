@@ -1,0 +1,432 @@
+{
+  "interactive": [
+    {
+      "browser": "159.0.8154.113",
+      "size": "1920x1080",
+      "dpr": 1,
+      "resolution": [
+        484,
+        584
+      ],
+      "seconds": 30,
+      "interactions": 12,
+      "actions": [
+        "tilt",
+        "knead",
+        "share",
+        "bait",
+        "curl",
+        "nuzzle",
+        "catch",
+        "swipe",
+        "five",
+        "wink",
+        "taste",
+        "spring",
+        "bump"
+      ],
+      "raf": 1753,
+      "frames": 1753,
+      "fps": 58.47,
+      "intervalP95": 16.8,
+      "long": 46,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.63,
+      "maxInterval": 33.4
+    },
+    {
+      "browser": "159.0.8154.113",
+      "size": "1600x900",
+      "dpr": 1,
+      "resolution": [
+        403,
+        483
+      ],
+      "seconds": 30,
+      "interactions": 12,
+      "actions": [
+        "listen",
+        "wink",
+        "nuzzle",
+        "share",
+        "spring",
+        "wish",
+        "taste",
+        "swipe",
+        "bump",
+        "chin",
+        "catch",
+        "bait",
+        "five"
+      ],
+      "raf": 1778,
+      "frames": 1778,
+      "fps": 59.27,
+      "intervalP95": 16.8,
+      "long": 22,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.62,
+      "maxInterval": 33.5
+    },
+    {
+      "browser": "159.0.8154.113",
+      "size": "1440x900",
+      "dpr": 1,
+      "resolution": [
+        363,
+        434
+      ],
+      "seconds": 30,
+      "interactions": 12,
+      "actions": [
+        "yawn",
+        "chin",
+        "catch",
+        "swipe",
+        "curl",
+        "wink",
+        "share",
+        "bait",
+        "five",
+        "nuzzle",
+        "taste",
+        "spring",
+        "wish"
+      ],
+      "raf": 1782,
+      "frames": 1782,
+      "fps": 59.4,
+      "intervalP95": 16.8,
+      "long": 17,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.64,
+      "maxInterval": 50
+    },
+    {
+      "browser": "159.0.8154.113",
+      "size": "1366x768",
+      "dpr": 1,
+      "resolution": [
+        344,
+        411
+      ],
+      "seconds": 30,
+      "interactions": 12,
+      "actions": [
+        "knead",
+        "taste",
+        "swipe",
+        "wish",
+        "chin",
+        "share",
+        "bait",
+        "five",
+        "wink",
+        "catch",
+        "spring",
+        "curl"
+      ],
+      "raf": 1786,
+      "frames": 1786,
+      "fps": 59.54,
+      "intervalP95": 16.8,
+      "long": 14,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.62,
+      "maxInterval": 33.4
+    }
+  ],
+  "autonomous": [
+    {
+      "browser": "159.0.8154.113",
+      "size": "1920x1080",
+      "dpr": 1,
+      "resolution": [
+        484,
+        584
+      ],
+      "seconds": 110,
+      "interactions": 0,
+      "actions": [
+        "pounce",
+        "chase",
+        "rest",
+        "yawn",
+        "curl",
+        "stretch",
+        "wash",
+        "five",
+        "wave",
+        "wink",
+        "bump",
+        "flutter",
+        "tilt",
+        "look",
+        "listen",
+        "spar",
+        "knead"
+      ],
+      "raf": 6529,
+      "frames": 6529,
+      "fps": 59.36,
+      "intervalP95": 16.8,
+      "long": 71,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.6,
+      "maxInterval": 33.5
+    }
+  ],
+  "doubleDensity": [
+    {
+      "browser": "159.0.8154.113",
+      "size": "1920x1080",
+      "resolution": [
+        774,
+        934
+      ],
+      "seconds": 22,
+      "interactions": 9,
+      "raf": 1309,
+      "frames": 1309,
+      "fps": 59.5,
+      "intervalP95": 16.8,
+      "long": 11,
+      "cpuP95": 1,
+      "cpuAvg": 0.62,
+      "maxInterval": 33.4,
+      "dpr": 2
+    },
+    {
+      "browser": "159.0.8154.113",
+      "size": "1440x900",
+      "resolution": [
+        580,
+        694
+      ],
+      "seconds": 22,
+      "interactions": 9,
+      "raf": 1320,
+      "frames": 1319,
+      "fps": 59.96,
+      "intervalP95": 16.7,
+      "long": 1,
+      "cpuP95": 1.1,
+      "cpuAvg": 0.61,
+      "maxInterval": 33.4,
+      "dpr": 2
+    }
+  ],
+  "priorRuns": [
+    [
+      {
+        "browser": "159.0.8154.113",
+        "size": "1920x1080",
+        "resolution": [
+          484,
+          584
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "raf": 1764,
+        "frames": 1764,
+        "fps": 58.8,
+        "intervalP95": 16.8,
+        "long": 34,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.61,
+        "maxInterval": 50
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1600x900",
+        "resolution": [
+          403,
+          483
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "raf": 1779,
+        "frames": 1779,
+        "fps": 59.3,
+        "intervalP95": 16.8,
+        "long": 21,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.6,
+        "maxInterval": 33.4
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1440x900",
+        "resolution": [
+          363,
+          434
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "raf": 1798,
+        "frames": 1798,
+        "fps": 59.94,
+        "intervalP95": 16.7,
+        "long": 2,
+        "cpuP95": 1,
+        "cpuAvg": 0.6,
+        "maxInterval": 33.3
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1366x768",
+        "resolution": [
+          344,
+          411
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "raf": 1799,
+        "frames": 1798,
+        "fps": 59.94,
+        "intervalP95": 16.7,
+        "long": 2,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.6,
+        "maxInterval": 33.4
+      }
+    ],
+    [
+      {
+        "browser": "159.0.8154.113",
+        "size": "1920x1080",
+        "dpr": 1,
+        "resolution": [
+          484,
+          584
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "actions": [
+          "wash",
+          "chin",
+          "taste",
+          "swipe",
+          "wish",
+          "knead",
+          "catch",
+          "spring",
+          "five",
+          "wink",
+          "share",
+          "bait",
+          "bump"
+        ],
+        "raf": 1766,
+        "frames": 1766,
+        "fps": 58.84,
+        "intervalP95": 16.8,
+        "long": 35,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.62,
+        "maxInterval": 33.4
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1600x900",
+        "dpr": 1,
+        "resolution": [
+          403,
+          483
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "actions": [
+          "stretch",
+          "wink",
+          "nuzzle",
+          "share",
+          "swipe",
+          "five",
+          "taste",
+          "bait",
+          "bump",
+          "knead",
+          "catch",
+          "spring",
+          "wish"
+        ],
+        "raf": 1790,
+        "frames": 1790,
+        "fps": 59.67,
+        "intervalP95": 16.8,
+        "long": 10,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.61,
+        "maxInterval": 33.4
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1440x900",
+        "dpr": 1,
+        "resolution": [
+          363,
+          434
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "actions": [
+          "wash",
+          "wink",
+          "taste",
+          "spring",
+          "five",
+          "nuzzle",
+          "share",
+          "swipe",
+          "curl",
+          "knead",
+          "catch",
+          "bait",
+          "wish"
+        ],
+        "raf": 1782,
+        "frames": 1782,
+        "fps": 59.4,
+        "intervalP95": 16.8,
+        "long": 18,
+        "cpuP95": 1.2,
+        "cpuAvg": 0.63,
+        "maxInterval": 33.4
+      },
+      {
+        "browser": "159.0.8154.113",
+        "size": "1366x768",
+        "dpr": 1,
+        "resolution": [
+          344,
+          411
+        ],
+        "seconds": 30,
+        "interactions": 12,
+        "actions": [
+          "wink",
+          "knead",
+          "catch",
+          "swipe",
+          "bump",
+          "taste",
+          "bait",
+          "five",
+          "chin",
+          "share",
+          "spring",
+          "wish"
+        ],
+        "raf": 1787,
+        "frames": 1787,
+        "fps": 59.57,
+        "intervalP95": 16.8,
+        "long": 13,
+        "cpuP95": 1.1,
+        "cpuAvg": 0.62,
+        "maxInterval": 33.4
+      }
+    ]
+  ]
+}
