@@ -7,7 +7,10 @@ import { pathToFileURL } from 'node:url'
 import { defaults, newScene, type Preferences } from '../src/core/model'
 import { displayPreferences, mergeEdits, restorePreferences, type WorkspaceSnapshot } from '../src/core/preferences'
 import { openFromBrand } from './helpers'
+import { comment, connect, emit, setup, signal, status } from './liveFixtures'
 import { mockMicrophone } from './microphoneFixtures'
+import { StudioRuntime } from '../server/runtime'
+import type { Credentials, SpeechKeychain } from '../server/keychain'
 
 const endpoint = '/api/studio/workspace'
 const legacy = 'ok-live-studio.preferences.v1'
@@ -23,6 +26,19 @@ type Site = {
   visit: (prefs?: Preferences) => Promise<Page>
   restart: () => Promise<void>
   saved: () => Promise<WorkspaceSnapshot>
+  runtime: StudioRuntime
+}
+
+class TestKeychain implements SpeechKeychain {
+  private keys?: Credentials
+  async has() { return !!this.keys }
+  async add(keys: Credentials) {
+    if (this.keys) return false
+    this.keys = keys
+    return true
+  }
+  async read(): Promise<Credentials> { throw Error('此组界面测试禁止读取密钥及真实合成') }
+  async remove() { this.keys = undefined }
 }
 
 // 每项测试单独启动构建出来的正式服务，不使用用户的端口、工作台文件、媒体设备或云端接口。
@@ -41,7 +57,9 @@ const test = base.extend<{ site: Site }>({
     const bundle = JSON.parse(await readFile('.studio/release.json', 'utf8'))
     const { createStudioServer }: typeof import('../server/production') =
       await import(pathToFileURL(resolve('.studio/server.mjs')).href)
-    const start = () => createStudioServer(process.cwd(), bundle, port, dir).listen(port, host)
+    const keychain = new TestKeychain()
+    let runtime = new StudioRuntime(keychain)
+    const start = () => createStudioServer(process.cwd(), bundle, port, dir, runtime, {}).listen(port, host)
     let server = start()
     await once(server, 'listening')
     const stop = () => new Promise<void>(ok => {
@@ -56,7 +74,7 @@ const test = base.extend<{ site: Site }>({
       page.on('pageerror', e => errors.push(e.message))
       await page.route('**/api/**', route => {
         const path = new URL(route.request().url()).pathname
-        if (path === endpoint) return route.continue()
+        if (path === endpoint || ['/api/tts/status', '/api/tts/credentials', '/api/tts/forget'].includes(path)) return route.continue()
         errors.push(path)
         return route.abort()
       })
@@ -69,8 +87,8 @@ const test = base.extend<{ site: Site }>({
       return page
     }
     try {
-      await use({ url, file, visit, saved: async () => JSON.parse(await readFile(file, 'utf8')),
-        restart: async () => { await stop(); server = start(); await once(server, 'listening') } })
+      await use({ url, file, visit, get runtime() { return runtime }, saved: async () => JSON.parse(await readFile(file, 'utf8')),
+        restart: async () => { await stop(); runtime = new StudioRuntime(keychain); server = start(); await once(server, 'listening') } })
       expect(errors).toEqual([])
     } finally {
       await Promise.all(pages.filter(page => !page.isClosed()).map(page => page.close()))
@@ -106,7 +124,7 @@ test('合并不同说明和场景修改，不复活删除项，不混入旧资�
   expect(displayPreferences(restorePreferences(dirty))).toEqual(displayPreferences(original))
 })
 
-test('迁移首个浏览器的显示配置，保留两端原设置和独立音频偏好，重启后新浏览器也一致', async ({ site }) => {
+test('迁移首个浏览器的显示与朗读配置，保留两端原设置和本地音乐，重启后新浏览器也一致', async ({ site }) => {
   const first = defaults()
   first.header = { title: '第一间工作室', subtitle: '开播预告' }
   first.footer = { text: '下次见', note: '晚安' }
@@ -130,7 +148,7 @@ test('迁移首个浏览器的显示配置，保留两端原设置和独立音�
   const b = await site.visit(second)
   const initial = await site.saved()
   expect(initial.prefs).toEqual(displayPreferences(first))
-  expect(initial.prefs).not.toHaveProperty('speech')
+  expect(initial.prefs.speech).toEqual(first.speech)
   expect(initial.prefs).not.toHaveProperty('musicId')
   expect(initial.prefs.voiceOrb).not.toHaveProperty('speaker')
   await site.restart()
@@ -155,7 +173,7 @@ test('迁移首个浏览器的显示配置，保留两端原设置和独立音�
     await checkDisplay(page)
     expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), legacy)).toEqual(original)
     const cached = await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), cache)
-    expect(cached.speech).toEqual(original.speech)
+    expect(cached.speech).toEqual(first.speech)
     expect(cached.musicId).toBe(original.musicId)
   }
   await openFromBrand(b, '工作台设置')
@@ -300,7 +318,10 @@ test('只接受同源 JSON 和合法显示字段，初始化冲突、相同保�
   expect((await post({ action: 'read', revision })).status()).toBe(204)
   expect(await (await post({ action: 'save', ...current })).json()).toEqual(current)
   for (const fields of [
-    { speech: { consent: true } }, { recording: true }, { comments: [] }, { musicId: 'private' },
+    { speech: { consent: true } }, { speech: { ...prefs.speech, consent: true } }, { speech: { ...prefs.speech, enabled: true } },
+    { speech: { ...prefs.speech, secretId: 'private' } }, { speech: { ...prefs.speech, secretKey: 'private' } },
+    { speech: { ...prefs.speech, session: 'private' } }, { speech: { ...prefs.speech, speed: 99 } },
+    { recording: true }, { comments: [] }, { musicId: 'private' },
     { header: { ...prefs.header, secret: 'private' } }, { voiceOrb: { ...prefs.voiceOrb, speaker: true } },
     { current: 'missing' }, { ratio: ['16:9'] }, { channels: { ...prefs.channels, mic: { ...prefs.channels.mic, device: 'private' } } },
   ]) {
@@ -312,4 +333,230 @@ test('只接受同源 JSON 和合法显示字段，初始化冲突、相同保�
     expect((await stat(site.file)).mode & 0o777).toBe(0o600)
     expect((await stat(join(site.file, '..'))).mode & 0o777).toBe(0o700)
   }
+})
+
+const reading = (page: Page) => page.getByRole('switch', { name: '自动朗读新评论' })
+const consent = (page: Page) => page.getByRole('checkbox', { name: /本页.*腾讯云合成/ })
+const openSpeech = (page: Page) => button(page, 'TTS 配置').click()
+
+test('旧工作台只迁移首个新版页面的 TTS，保存旧页面的显示设置也不会覆盖它', async ({ site, request }) => {
+  const post = (data: object) => request.post(site.url + endpoint, { headers: { origin: site.url }, data })
+  const { speech: _old, ...legacyPrefs } = displayPreferences(defaults())
+  legacyPrefs.header.title = '共享标题保留'
+  const original = await post({ action: 'save', revision: null, prefs: legacyPrefs })
+  expect(original.status()).toBe(200)
+  await site.restart()
+  const preferences = defaults()
+  Object.assign(preferences.speech, { engine: 'tencent', speed: 1.2, volume: 100 })
+  const a = await site.visit(preferences)
+  const b = await site.visit(defaults())
+  const migrated = await site.saved()
+  expect(migrated.prefs).toEqual({ ...legacyPrefs, speech: preferences.speech })
+  for (const page of [a, b]) {
+    await openSpeech(page)
+    await expect(button(page, '腾讯云')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('朗读音色')).toHaveValue(preferences.speech.tencent)
+    await expect(page.getByLabel('朗读语速')).toHaveValue('1.2')
+    await expect(page.getByLabel('朗读音量')).toHaveValue('100')
+    await expect(reading(page)).not.toBeChecked()
+    await expect(page.getByRole('dialog')).toContainText('朗读参数已在本机同步')
+  }
+  const old = await (await post({ action: 'read' })).json()
+  expect(old.prefs).not.toHaveProperty('speech')
+  old.prefs.header.title = '旧页更新'
+  const response = await post({ ...old, action: 'save' })
+  expect(response.status()).toBe(200)
+  expect((await response.json()).prefs).not.toHaveProperty('speech')
+  await expect(title(b)).toHaveText('旧页更新')
+  await b.getByLabel('朗读语速').press('ArrowRight')
+  await a.getByLabel('朗读音色').selectOption('101004')
+  await expect(a.getByLabel('朗读语速')).toHaveValue('1.3')
+  await expect(b.getByLabel('朗读音色')).toHaveValue('101004')
+  await b.getByLabel('朗读音量').press('ArrowLeft')
+  await expect(a.getByLabel('朗读音量')).toHaveValue('99')
+  await button(a, '本机合成').click()
+  await a.getByLabel('朗读音色').selectOption('Sinji')
+  await expect(b.getByLabel('朗读音色')).toHaveValue('Sinji')
+  await button(b, '腾讯云').click()
+  await expect(a.getByLabel('朗读音色')).toHaveValue('101004')
+  await a.reload()
+  await openSpeech(a)
+  await expect(a.getByLabel('朗读音量')).toHaveValue('99')
+  expect((await site.saved()).prefs.speech).toEqual({
+    engine: 'tencent', local: 'Sinji', tencent: '101004', speed: 1.3, volume: 99,
+  })
+})
+
+test('保存到隔离钥匙串后另一页直接识别，刷新和重启仍可用，授权独立，移除需确认', async ({ site }) => {
+  const prefs = defaults()
+  prefs.speech.engine = 'tencent'
+  const a = await site.visit(prefs)
+  const b = await site.visit()
+  await openSpeech(a)
+  await openSpeech(b)
+  await expect(button(b, '保存到钥匙串')).toBeVisible()
+  await a.getByLabel('SecretId').fill('dummy-cloud-id')
+  await a.getByLabel('SecretKey').fill('dummy-cloud-credential')
+  await button(a, '保存到钥匙串').click()
+  for (const page of [a, b]) {
+    await expect(page.getByRole('dialog')).toContainText('密钥已存入本机钥匙串')
+    await expect(page.getByLabel('SecretKey')).toHaveCount(0)
+    await expect(consent(page)).not.toBeChecked()
+    await expect(reading(page)).toBeDisabled()
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(/dummy-cloud|keyRevision|secretKey|secretId/)
+  }
+  expect(await readFile(site.file, 'utf8')).not.toMatch(/dummy-cloud|secretId|secretKey|keyRevision|consent/)
+  await consent(a).check()
+  await expect(reading(a)).toBeEnabled()
+  await expect(consent(b)).not.toBeChecked()
+  await a.close()
+  await site.restart()
+  await b.reload()
+  await openSpeech(b)
+  await expect(button(b, '移除密钥')).toBeVisible()
+  await consent(b).check()
+  const c = await site.visit()
+  await openSpeech(c)
+  await expect(consent(c)).not.toBeChecked()
+  await button(c, '移除密钥').click()
+  await button(c, '取消').click()
+  expect(await site.runtime.keychain?.has()).toBe(true)
+  await button(c, '移除密钥').click()
+  await button(c, '确认移除').click()
+  for (const page of [b, c]) {
+    await expect(button(page, '保存到钥匙串')).toBeVisible()
+    await expect(consent(page)).not.toBeChecked()
+    await expect(consent(page)).toBeDisabled()
+    expect(await page.evaluate(() => window.mixTest.open)).toBe(0)
+  }
+  expect(await site.runtime.keychain?.has()).toBe(false)
+})
+
+test('钥匙串暂不可用时可重试，版本未同步时不误显示空表单，窄屏按钮完整可见', async ({ site }) => {
+  const prefs = defaults()
+  prefs.speech.engine = 'tencent'
+  const page = await site.visit(prefs)
+  await page.setViewportSize({ width: 320, height: 700 })
+  const modal = page.getByRole('dialog')
+  const store = site.runtime.keychain!
+  const available = store.has.bind(store)
+  store.has = async () => { throw Error('dummy-keychain-locked') }
+  await openSpeech(page)
+  await expect(page.getByRole('alert')).toContainText('无法访问 Mac 钥匙串')
+  await expect(page.getByLabel('SecretKey')).toHaveCount(0)
+  store.has = available
+  await button(page, '重试').click()
+  await expect(button(page, '保存到钥匙串')).toBeVisible()
+  await expect(button(page, '完成')).toBeInViewport({ ratio: 1 })
+  expect(await modal.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await button(page, '完成').click()
+  await page.route('**' + endpoint, route => route.abort())
+  await store.add({ secretId: 'dummy-id', secretKey: 'dummy-value' })
+  await site.restart()
+  const status = page.waitForResponse(response => response.url().endsWith('/api/tts/status') && response.ok())
+  await openSpeech(page)
+  await status
+  await expect(modal).toContainText('正在检查本机密钥')
+  await expect(page.getByLabel('SecretKey')).toHaveCount(0)
+  await expect(button(page, '本机试听')).toBeDisabled()
+  await page.unroute('**' + endpoint)
+  await expect(modal).toContainText('密钥已存入本机钥匙串')
+  await expect(consent(page)).not.toBeChecked()
+})
+
+test('共享腾讯云参数由发起页确认，另一页移除密钥后控制页停止朗读，不补发旧评论', async ({ site }) => {
+  const prefs = defaults()
+  prefs.speech.engine = 'tencent'
+  await site.runtime.keychain!.add({ secretId: 'dummy-id', secretKey: 'dummy-value' })
+  const a = await site.visit(prefs)
+  const b = await site.visit()
+  const calls: object[] = []
+  await a.route('**/api/tts/synthesize', route => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({ contentType: 'audio/wav', body: signal().buffer })
+  })
+  await setup(a, site.url)
+  await connect(a)
+  await emit(a, status('online'), comment('1', '旧消息'))
+  await openSpeech(a)
+  await openSpeech(b)
+  await b.getByLabel('朗读音色').selectOption('101004')
+  await expect(a.getByLabel('朗读音色')).toHaveValue('101004')
+  await consent(a).check()
+  await reading(a).click()
+  await expect(reading(a)).toBeChecked()
+  await expect(consent(b)).not.toBeChecked()
+  await emit(a, comment('2', '新消息'))
+  await expect.poll(() => a.evaluate(() => window.mixTest.commands.filter(c => c.action === 'play').length)).toBe(1)
+  expect(calls).toEqual([{ workspace: true, keyRevision: site.runtime.keyRevision, voice: '101004',
+    text: '访客甲说，新消息', consent: true }])
+  await button(b, '移除密钥').click()
+  await button(b, '确认移除').click()
+  await expect(button(a, '保存到钥匙串')).toBeVisible()
+  await expect(reading(a)).not.toBeChecked()
+  await expect(consent(a)).not.toBeChecked()
+  await expect.poll(() => a.evaluate(() => window.mixTest.active)).toBe(0)
+  await emit(a, comment('3', '停读后的消息'))
+  await expect(a.locator('.comment-row').last()).toContainText('停读后的消息')
+  expect(calls).toHaveLength(1)
+  expect(await a.evaluate(() => window.mixTest)).toMatchObject({ open: 1, plays: 0, browserMic: 0 })
+  expect(await b.evaluate(() => window.mixTest)).toMatchObject({ open: 0, plays: 0, browserMic: 0 })
+})
+
+test('两端显示同一条 BlackHole 转发，旁观页面调速调音量不会再次打开设备或外放', async ({ site }) => {
+  const a = await site.visit()
+  const b = await site.visit()
+  await button(a, '开启评论朗读').click()
+  await expect.poll(() => a.evaluate(() => window.mixTest.activity)).toEqual({ mic: false, reading: 'waiting' })
+  const owner = await a.evaluate(() => window.mixTest.owner)
+  expect(owner).toBeTruthy()
+  site.runtime.output = { page: owner, activity: (await a.evaluate(() => window.mixTest.activity))! }
+  await expect(b.locator('.speech-state')).toHaveText('待连接')
+  await expect(button(b, '查看其他页面的转发状态')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(a, '关闭评论朗读')).toBeEnabled()
+  await expect(b.locator('.mix-live')).toHaveText('评论转发中')
+  await openSpeech(b)
+  await expect(reading(b)).toBeChecked()
+  await expect(reading(b)).toBeDisabled()
+  await expect(button(b, '本机试听')).toBeDisabled()
+  await expect(button(b, '腾讯云')).toBeDisabled()
+  await expect(b.getByRole('dialog')).toContainText('另一页控制转发')
+  await b.getByLabel('朗读语速').press('ArrowRight')
+  await b.getByLabel('朗读音量').press('End')
+  await expect.poll(() => a.evaluate(() => window.mixTest.commands.filter(c => c.action === 'gain').at(-1)))
+    .toMatchObject({ speed: 1.1, speech: 3400 })
+  site.runtime.output.activity = { mic: true, reading: 'playing' }
+  await expect(b.locator('.speech-state')).toHaveText('朗读中')
+  await button(b, '完成').click()
+  await button(b, '麦克风配置').click()
+  await expect(b.getByRole('switch', { name: '真人麦克风' })).toBeChecked()
+  await expect(b.getByRole('switch', { name: '转发评论朗读' })).toBeDisabled()
+  await expect(button(b, '停止全部转发')).toHaveCount(0)
+  await button(b, '完成').click()
+  site.runtime.output.activity = { mic: true, reading: 'off' }
+  await expect(b.locator('.speech-state')).toHaveText('已关闭')
+  await expect(b.locator('.mix-live')).toHaveText('已开麦')
+  await button(a, '关闭评论朗读').click()
+  site.runtime.output = undefined
+  await expect(button(b, '开启评论朗读')).toBeEnabled()
+  await expect(b.locator('.mix-live')).toHaveCount(0)
+  expect(await b.evaluate(() => window.mixTest)).toMatchObject({ plays: 0, active: 0, open: 0, browserMic: 0 })
+  expect(await a.evaluate(() => window.mixTest)).toMatchObject({ plays: 0, active: 0, open: 1, browserMic: 0 })
+  expect(await readFile(site.file, 'utf8')).not.toContain(owner)
+})
+
+test('其他页面恢复朗读音量时不会把原来静音的评论送到设备', async ({ site }) => {
+  const a = await site.visit()
+  const b = await site.visit()
+  await button(a, '开启评论朗读').click()
+  await expect(a.locator('.mix-live')).toContainText('评论转发中')
+  await openSpeech(a)
+  await openSpeech(b)
+  await a.getByLabel('朗读音量').press('Home')
+  await expect(b.getByLabel('朗读音量')).toHaveValue('0')
+  await b.getByLabel('朗读音量').press('End')
+  await expect(a.getByLabel('朗读音量')).toHaveValue('100')
+  await expect(reading(a)).not.toBeChecked()
+  await expect.poll(() => a.evaluate(() => window.mixTest.active)).toBe(0)
+  expect(await a.evaluate(() => window.mixTest.commands.filter(c => c.action === 'gain').at(-1)?.speech)).toBe(0)
 })

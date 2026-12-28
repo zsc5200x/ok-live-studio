@@ -5,12 +5,12 @@ import type { SpeechEngine } from './speechOptions'
 
 // 两个朗读开关只控制虚拟麦克风。没有可用的虚拟输出时，不开启合成，也不退回本机播放。
 export function useCommentForwarding() {
-  const { microphone: { state: mix, bridge }, speech: { state, reader }, prefs, status, notify } = useStudio()
+  const { microphone: { state: mix, bridge }, speech: { state, reader }, prefs, status, notify, remoteMix } = useStudio()
   const [checking, setChecking] = useState<{ engine: SpeechEngine; status: Status }>()
   const [lastOutput, setLastOutput] = useState('')
   const pending = !!checking || mix.pending === 'speech'
   const cloud = prefs.speech.engine === 'tencent'
-  const allowed = (!cloud || state.consent) && !state.blocked && status !== 'paused'
+  const allowed = !remoteMix && (!cloud || state.consent) && !state.blocked && status !== 'paused'
   const problem = mix.error || (mix.devices && !mix.devices.safe ? '请将 Mac 默认输出切到实体扬声器或耳机。'
     : mix.devices && !mix.output ? '未找到 BlackHole 2ch，请在麦克风配置中刷新设备。' : '')
 

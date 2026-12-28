@@ -20,7 +20,7 @@ declare global {
 }
 
 // 仅测试页替换评论传输层。浏览器仍然执行真实的逐行解码、去重、暂停、取消和重连逻辑。
-export async function setup(page: Page) {
+export async function setup(page: Page, url = '/') {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(path => {
     const native = window.fetch
@@ -51,7 +51,7 @@ export async function setup(page: Page) {
       return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } }))
     }
   }, endpoint)
-  await page.goto('/')
+  await page.goto(url)
   await expect(mode(page)).toHaveText('模拟')
 }
 

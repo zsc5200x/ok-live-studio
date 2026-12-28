@@ -6,7 +6,8 @@ import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import type { Connect } from 'vite'
 import { isLocalStudio } from './local'
-import { micEndpoint, micHeader, type MixControl, type SoundDevice } from '../src/core/microphoneTypes'
+import { micEndpoint, micHeader, mixActivity, type MixControl, type SoundDevice } from '../src/core/microphoneTypes'
+import type { StudioRuntime } from './runtime'
 
 const exec = promisify(execFile)
 async function build(root: string) {
@@ -151,7 +152,7 @@ function session(file: string, mode: '--output' | '--meter', selected: SoundDevi
   }
 }
 
-export function microphoneMiddleware(root: string): Connect.NextHandleFunction {
+export function microphoneMiddleware(root: string, runtime?: StudioRuntime): Connect.NextHandleFunction {
   let building: Promise<string> | undefined
   let live: ReturnType<typeof session> | undefined
   let meter: ReturnType<typeof session> | undefined
@@ -178,7 +179,12 @@ export function microphoneMiddleware(root: string): Connect.NextHandleFunction {
       if (!body) return reply(400, { error: 'invalid' })
       if (control) {
         if (!client || client !== current()) return reply(409, { error: 'interrupted' })
-        return client.send(body) ? reply(200, { ok: true }) : reply(400, { error: 'invalid' })
+        if (!client.send(body)) return reply(400, { error: 'invalid' })
+        if (client === live && runtime?.output && body.action === 'beat') {
+          const activity = mixActivity(body.activity)
+          if (activity) runtime.output.activity = activity
+        }
+        return reply(200, { ok: true })
       }
       if (path !== 'devices' && path !== 'open' && path !== 'meter') return reply(404, { error: 'missing' })
       if (path === 'open' && !device(body.output, true)) return reply(400, { error: 'invalid' })
@@ -199,7 +205,14 @@ export function microphoneMiddleware(root: string): Connect.NextHandleFunction {
         return
       }
       if (live) return reply(409, { error: 'busy' })
-      live = session(file, '--output', body.output, res, () => { live = undefined })
+      live = session(file, '--output', body.output, res, () => {
+        live = undefined
+        if (runtime) runtime.output = undefined
+      })
+      if (runtime) {
+        const page = typeof body.page === 'string' && body.page.length <= 64 ? body.page : undefined
+        runtime.output = { page, activity: { mic: false, reading: 'off' } }
+      }
     }
     void handle().catch(() => reply(503, { error: 'service' }))
   }

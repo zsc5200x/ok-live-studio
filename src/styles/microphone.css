@@ -6,6 +6,7 @@
 .mix-live i { width: .53em; height: .53em; border-radius: 50%; background: currentColor; }
 .mix-live svg { width: 1.08em; height: 1.08em; }
 .mix-live:hover { color: #ffadbc; background: #ff779e20; }
+.mix-live.remote:hover { color: #d8beff; background: #aa7ce622; }
 .dial-wrap:not(.silent) .mute.mic-on { color: #ff8bb8; background: #f776aa12; }
 .microphone-settings { --soft: #c1bdcf; }
 .microphone-settings small { line-height: 1.5; font-size: 12px; display: block; }

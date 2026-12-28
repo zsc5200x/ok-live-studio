@@ -24,7 +24,7 @@ export interface PresenterModel {
   reply(context: { info: Info; history?: Message[] }, signal: AbortSignal): AsyncIterable<string>
 }
 export interface SpeechProvider {
-  synthesize(text: string, voice: string, signal: AbortSignal, cloudConsent?: boolean): Promise<Blob>
+  synthesize(text: string, voice: string, signal: AbortSignal, cloudConsent?: boolean, keyRevision?: string): Promise<Blob>
 }
 export interface Integrations {
   obs?: StudioBridge

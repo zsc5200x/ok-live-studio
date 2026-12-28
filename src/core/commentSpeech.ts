@@ -3,6 +3,7 @@ import type { AudioTrack, Message, Status } from './model'
 import { integrations } from './ports'
 import { previewText, speechText, type SpeechPrefs } from './speechOptions'
 import { forgetSpeech, SpeechError } from './speechService'
+import type { ReadingState } from './microphoneTypes'
 
 type State = {
   enabled: boolean
@@ -64,6 +65,7 @@ export class CommentReader {
   private audio?: HTMLAudioElement
   private output?: CommentOutput
   private unwatch?: () => void
+  private keyRevision?: string
 
   constructor(private watch: Watch, private commit: (state: State) => void, private notify: (text: string) => void) {}
 
@@ -108,12 +110,28 @@ export class CommentReader {
 
   reset = () => {
     this.enable(false)
+    this.keyRevision = undefined
     this.patch({ consent: false })
   }
 
-  consent = (consent: boolean) => {
+  consent = (consent: boolean, keyRevision?: string) => {
     if (!consent) this.reset()
-    else this.patch({ consent, error: '' })
+    else {
+      this.keyRevision = keyRevision
+      this.patch({ consent, error: '' })
+    }
+  }
+
+  checkCredentials(revision?: string) {
+    if (revision && this.keyRevision && this.keyRevision !== revision) {
+      this.reset()
+      this.notify('共享密钥已更改，请重新确认腾讯云合成。')
+    }
+  }
+
+  get activity(): ReadingState {
+    const { enabled, frozen, blocked, connected, phase } = this.state
+    return !enabled ? 'off' : frozen || blocked ? 'paused' : !connected ? 'waiting' : phase
   }
 
   enable = (enabled: boolean) => {
@@ -177,7 +195,7 @@ export class CommentReader {
     try {
       if (!integrations.speech) throw new SpeechError('service')
       const voice = this.settings[this.settings.engine]
-      const blob = await integrations.speech.synthesize(text, voice, signal, this.state.consent)
+      const blob = await integrations.speech.synthesize(text, voice, signal, this.state.consent, this.keyRevision)
       if (signal.aborted) return
       const output = preview ? undefined : this.output
       const started = () => { if (!signal.aborted && this.current === controller) this.patch({ phase: 'playing' }) }

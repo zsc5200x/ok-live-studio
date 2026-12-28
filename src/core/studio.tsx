@@ -10,7 +10,7 @@ import { useMicrophone } from './microphone'
 import { newSource, statusLabel, updateSource, visibleSource, type DialogId, type Preferences, type Scene, type Status } from './model'
 
 function useController() {
-  const { prefs, sync } = useSyncExternalStore(workspace.subscribe, workspace.snapshot)
+  const { prefs, sync, otherMix, keyRevision } = useSyncExternalStore(workspace.subscribe, workspace.snapshot)
   const setPrefs = workspace.update
   useEffect(workspace.watch, [])
   const [dialog, open] = useState<DialogId>(null)
@@ -118,17 +118,20 @@ function useController() {
   const microphone = useMicrophone(speech.reader, prefs.channels.mic, prefs.channels.master, prefs.speech, notify)
   // 其他浏览器调整旋钮可以更新显示，但不能把本页已静音的真人麦或朗读重新送到虚拟设备。
   const { bridge, state: mix } = microphone
+  const remoteMix = mix.mic || mix.speech || mix.pending ? undefined : otherMix
+  useLayoutEffect(() => speech.reader.checkCredentials(keyRevision), [speech.reader, keyRevision])
   useLayoutEffect(() => workspace.beforeRemoteMix((before, after) => {
     const silent = (track: Preferences['channels']['mic']) => track.muted || !track.volume
     const blocked = (track: Preferences['channels']['master']) => silent(track) || track.device !== '混合输出'
-    const mic = (mix.mic || mix.pending === 'mic') && silent(before.mic) && !silent(after.mic)
-    const reading = (mix.speech || mix.pending === 'speech') && blocked(before.master) && !blocked(after.master)
+    const mic = (mix.mic || mix.pending === 'mic') && silent(before.channels.mic) && !silent(after.channels.mic)
+    const reading = (mix.speech || mix.pending === 'speech') &&
+      (blocked(before.channels.master) || !before.speech.volume) && !blocked(after.channels.master) && !!after.speech.volume
     if (mic) bridge.disable('mic')
     if (reading) bridge.disable('speech')
     if (mic || reading) notify('其他页面已恢复音量，本页已停止对应转发。如需继续请手动开启。')
   }), [bridge, mix.mic, mix.pending, mix.speech, notify])
   return {
-    prefs, sync, patch, save, notify, toast, dialog, open, close: () => open(null),
+    prefs, sync, remoteMix, keyRevision, patch, save, notify, toast, dialog, open, close: () => open(null),
     scene, source, media, updateScene, applyAsset, chooseScene, nextScene, library,
     status, changeStatus, elapsed, stats, system, cheer, capture,
     stage, preview, full, fullscreen, record, audioPlaying, playAudio, playback, speech, microphone,

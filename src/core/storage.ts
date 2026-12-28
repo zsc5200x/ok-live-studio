@@ -24,15 +24,15 @@ export function savePreferences(data: Preferences) {
 
 // 标签页在提交后立即刷新，或恰好遇到重启时，仍能按原来的编辑起点合并未确认的修改。
 const pendingKey = 'ok-live-studio.pending.v1'
-export function readPending() {
+export function readPending(speech: Preferences['speech']) {
   if (!shared) return
   try {
     const raw = sessionStorage.getItem(pendingKey)
     if (!raw) return
     const { base, next } = JSON.parse(raw)
     if (base?.scenes?.length && next?.scenes?.length) return {
-      base: displayPreferences(restorePreferences(base)),
-      next: displayPreferences(restorePreferences(next)),
+      base: displayPreferences(restorePreferences({ ...base, speech: base.speech ?? speech })),
+      next: displayPreferences(restorePreferences({ ...next, speech: next.speech ?? speech })),
     }
   } catch { /* 站点存储受限时仍可直接同步到本机服务 */ }
 }

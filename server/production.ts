@@ -4,6 +4,8 @@ import { resolve, extname } from 'node:path'
 import { parseEnv } from 'node:util'
 import { studioServices } from './services'
 import { workspaceService } from './workspace'
+import { macKeychain } from './keychain'
+import { StudioRuntime } from './runtime'
 
 type Release = { version: string; revision: string; files: string[] }
 
@@ -24,9 +26,11 @@ function environment(root: string) {
 }
 
 export function createStudioServer(root: string, release: Release, port: number,
-  workspaceDir: string | null = process.env.STUDIO_SHARED === 'off' ? null : resolve(root, '.studio', 'workspace-' + port)) {
-  const routes = studioServices(root, environment(root))
-  const workspace = workspaceDir && workspaceService(workspaceDir)
+  workspaceDir: string | null = process.env.STUDIO_SHARED === 'off' ? null : resolve(root, '.studio', 'workspace-' + port),
+  runtime = workspaceDir ? new StudioRuntime(process.platform === 'darwin' ? macKeychain(root, workspaceDir) : undefined) : undefined,
+  env = environment(root)) {
+  const routes = studioServices(root, env, runtime)
+  const workspace = workspaceDir && workspaceService(workspaceDir, runtime)
   // 将本次构建列出的网页文件读入内存。运行期间重新构建，不影响旧页面和已建立的音频流。
   const pages = new Map<string, { bytes: Buffer; type: string }>()
   for (const name of release.files) {

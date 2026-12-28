@@ -21,6 +21,20 @@
 }
 
 .speech-engines { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 11px; background: #12111e80; }
+.speech-sync, .speech-loading {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; line-height: 1.5;
+  color: #c4bdce; margin-bottom: 12px;
+}
+.speech-sync span + span { margin-left: auto; color: #dbc0ff; }
+.speech-sync span:first-child { display: flex; align-items: center; gap: 7px; }
+.speech-sync span:first-child::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d3a6ff; }
+.speech-sync[data-sync=ready] span:first-child::before { background: #89e8bc; }
+.speech-sync[data-sync=offline] span:first-child::before { background: #ff97a9; }
+.speech-loading { margin-top: 12px; }
+.speech-keys input { min-width: 0; }
+.speech-settings:has(.speech-sync span + span) .toggle-row:disabled { opacity: 1; }
+.speech-settings:has(.speech-sync span + span) .toggle-row:disabled .switch { opacity: .8; }
+.speech-engines button:disabled[aria-pressed=true] { opacity: .9; }
 .speech-engines button {
   display: flex; gap: .55em; align-items: center; justify-content: center; min-height: 38px;
   color: var(--muted); border-radius: 8px; font-weight: 550;
@@ -50,9 +64,15 @@ dialog .speech-consent input[type=checkbox] {
 .speech-settings .btn svg { width: 16px; height: 16px; }
 @media (max-width: 420px) {
   .speech-keys { grid-template-columns: 1fr; }
+  .speech-keys > div { gap: 6px; }
+  .speech-keys .btn { padding-inline: 8px; }
+  .speech-keys-ready { flex-wrap: wrap; }
+  .speech-sync { font-size: 11px; }
   .speech-controls input { margin-left: 0; }
 }
 @media (max-height: 740px) {
+  dialog:has(.speech-settings) { max-height: calc(100dvh - 28px); }
+  .speech-sync { margin-bottom: 8px; }
   .speech-settings .settings-row { min-height: 42px; padding-block: 5px; }
   .speech-settings .toggle-row { padding-block: 6px; }
   .speech-settings .actions, .speech-consent { margin-top: 7px; }

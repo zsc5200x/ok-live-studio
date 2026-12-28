@@ -125,7 +125,7 @@ function ChannelName({ id }: { id: Channel }) {
 }
 
 export default function AudioMixer() {
-  const { prefs, dialog, open, close, patch, library, audioPlaying, playAudio, notify, playback, microphone } = useStudio()
+  const { prefs, dialog, open, close, patch, library, audioPlaying, playAudio, notify, playback, microphone, remoteMix } = useStudio()
   const { mic: real, speech: forwarding } = microphone.state
   const audio = useRef<HTMLAudioElement>(null)
   const file = library.find(prefs.musicId)
@@ -150,6 +150,10 @@ export default function AudioMixer() {
       {(real || forwarding) && <button type="button" className="mix-live" aria-label="停止全部转发"
         title="停止全部转发" onClick={microphone.bridge.stop}>
         <i />{real && forwarding ? '人声 + 评论' : real ? '已开麦' : '评论转发中'}<X />
+      </button>}
+      {remoteMix && <button type="button" className="mix-live remote" aria-label="查看其他页面的混音状态"
+        title="另一页控制转发" onClick={() => open('microphone')}>
+        <i />{remoteMix.reading !== 'off' ? remoteMix.mic ? '人声 + 评论' : '评论转发中' : remoteMix.mic ? '已开麦' : '连接中'}
       </button>}
       <IconButton label="音频来源设置" onClick={() => open('mixer')}><SlidersHorizontal /></IconButton>
     </Heading>

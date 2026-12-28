@@ -3,6 +3,7 @@ import type { CommentOutput, CommentReader } from './commentSpeech'
 import type { AudioTrack } from './model'
 import type { SpeechPrefs } from './speechOptions'
 import { postMicrophone as post } from './microphoneRequest'
+import { pageId, workspace } from './workspace'
 import { micHeader, type MixControl, type SoundDevice, type SoundDevices } from './microphoneTypes'
 
 const messages: Record<string, string> = {
@@ -201,7 +202,7 @@ class Microphone implements CommentOutput {
 
   private async connect(active: Connection, output: SoundDevice) {
     const { signal } = active.controller
-    const response = await post('open', { output }, signal)
+    const response = await post('open', { output, page: pageId }, signal)
     const session = response.headers.get(micHeader)
     if (!session || !response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) throw Error('service')
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -225,7 +226,9 @@ class Microphone implements CommentOutput {
           // 切到直播软件时浏览器可能限速后台定时器。收到原生电平帧后直接续租。
           if (active.session && active.last - beat >= 950) {
             beat = active.last
-            this.send({ action: 'beat' })
+            this.send({ action: 'beat', activity: { mic: this.state.mic, reading: this.reader.activity } })
+            // 控制页在后台也需要获取别的页面调整的音量、语速和凭证变更。
+            if (document.hidden) void workspace.sync()
           }
           if (Array.isArray(msg) && msg.length === 8 && msg.every(n => Number.isInteger(n) && n >= 0 && n <= 65535)) {
             const [mic, voice, out, ducking, rms, low, mid, high] = msg

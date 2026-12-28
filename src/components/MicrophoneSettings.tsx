@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { AudioLines, ChevronDown, ChevronRight, MessageSquareText, Mic, RefreshCw, Square, Volume2, VolumeX } from 'lucide-react'
 import { useStudio } from '../core/studio'
 import { voices } from '../core/speechOptions'
+import { readingStates } from '../core/microphoneTypes'
 import { IconButton, Modal, Toggle } from './ui'
 
 function Device({ output = false }: { output?: boolean }) {
@@ -42,7 +43,7 @@ function Level({ channel, label }: { channel: 'mic' | 'voice' | 'out'; label: st
 }
 
 export default function MicrophoneSettings() {
-  const { microphone: { state, bridge }, prefs, status, patch, close, open, speech } = useStudio()
+  const { microphone: { state, bridge }, prefs, status, patch, close, open, speech, remoteMix } = useStudio()
   const { pending, mic, speech: sending, devices, input, output, loading } = state
   const active = mic || sending
   const track = prefs.channels.mic
@@ -54,8 +55,8 @@ export default function MicrophoneSettings() {
   const voice = choices[prefs.speech[prefs.speech.engine]]
   const offline = location.protocol === 'file:'
   useEffect(() => {
-    if (!offline) void bridge.refresh()
-  }, [bridge, offline])
+    if (!offline && !remoteMix) void bridge.refresh()
+  }, [bridge, offline, !!remoteMix])
 
   const done = () => {
     if (pending) bridge.disable(pending)
@@ -76,7 +77,21 @@ export default function MicrophoneSettings() {
     {offline ? <>
       <p className="muted">虚拟麦克风需要本机工作台服务。请在安装了 BlackHole 2ch 的 Mac 上打开服务版。</p>
       <div className="actions"><a className="btn primary" href="http://127.0.0.1:5173/" target="_blank" rel="noreferrer">打开本机工作台</a></div>
-    </> : <div className="microphone-settings">
+    </> : remoteMix ? <div className="microphone-settings">
+      <section className="mix-destination" data-active="true">
+        <div className="mix-caption"><AudioLines />BlackHole 2ch<span role="status">另一页控制转发</span></div>
+        <small>如需用本页控制，请先在原页停止全部转发。切换后需手动开启。</small>
+      </section>
+      <Toggle label="真人麦克风" checked={remoteMix.mic} disabled onChange={() => {}} />
+      <Toggle label="转发评论朗读" checked={remoteMix.reading !== 'off'} disabled onChange={() => {}}
+        hint={readingStates[remoteMix.reading]} />
+      <button type="button" className="mix-speech-link" aria-label="前往 TTS 配置" onClick={() => open('speech')}>
+        <span>{cloud ? '腾讯云' : '本机'} · {voice}</span><span>TTS 配置<ChevronRight /></span>
+      </button>
+      <div className="actions"><small>本页可调整共享音量和朗读参数</small>
+        <button className="btn primary" type="button" onClick={done}>完成</button>
+      </div>
+    </div> : <div className="microphone-settings">
       <section className="mix-destination" data-active={active}>
         <div className="mix-caption"><AudioLines />虚拟麦克风<span role="status">{pending ? '连接中…' : name}</span>
           <IconButton label="刷新音频设备" disabled={loading || !!pending} onClick={bridge.refresh}>

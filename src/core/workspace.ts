@@ -1,28 +1,33 @@
-import { displayPreferences, equal, mergeEdits, withDisplay, type WorkspaceSnapshot } from './preferences'
+import { displayPreferences, equal, mergeEdits, withDisplay, type DisplayPreferences, type WorkspaceSnapshot } from './preferences'
 import { readPending, readPreferences, savePending, shared } from './storage'
-import type { Preferences } from './model'
+import { uid, type Preferences } from './model'
+import { mixActivity, type MixActivity } from './microphoneTypes'
 
 const endpoint = '/api/studio/workspace'
 type SyncState = 'local' | 'ready' | 'saving' | 'offline'
 type ResponseData = WorkspaceSnapshot | { revision: null }
 
-type MixListener = (before: Preferences['channels'], after: Preferences['channels']) => void
+type MixListener = (before: DisplayPreferences, after: DisplayPreferences) => void
+type Snapshot = { prefs: Preferences; sync: SyncState; otherMix?: MixActivity; keyRevision?: string }
+// 仅区分自己的回显，与转发控制接口的私有会话无关。刷新页面时重新生成。
+export const pageId = shared ? uid() : undefined
 
 async function exchange(body: object) {
-  const json = JSON.stringify(body)
+  const json = JSON.stringify({ ...body, schema: 2, page: pageId })
   const result = await fetch(endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json, cache: 'no-store',
     mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(3500),
     keepalive: new Blob([json]).size <= 60000,
   })
-  if (result.status === 204) return
   if (!result.ok && result.status !== 409) throw Error('sync')
-  const data: ResponseData = await result.json()
-  return { data, conflict: result.status === 409 }
+  const data: ResponseData | undefined = result.status === 204 ? undefined : await result.json()
+  const otherMix = mixActivity(JSON.parse(result.headers.get('X-Studio-Output') ?? 'null'))
+  const keyRevision = result.headers.get('X-Studio-Keys') ?? undefined
+  return { data, conflict: result.status === 409, otherMix, keyRevision }
 }
 
 class Workspace {
-  private state = { prefs: readPreferences(), sync: (shared ? 'offline' : 'local') as SyncState }
+  private state: Snapshot = { prefs: readPreferences(), sync: shared ? 'offline' : 'local' }
   private baseline = displayPreferences(this.state.prefs)
   private revision?: string
   private listeners = new Set<() => void>()
@@ -32,7 +37,7 @@ class Workspace {
   private timer?: number
 
   constructor() {
-    const pending = readPending()
+    const pending = readPending(this.state.prefs.speech)
     if (pending) {
       this.baseline = pending.base
       this.state.prefs = withDisplay(this.state.prefs, pending.next)
@@ -41,9 +46,11 @@ class Workspace {
 
   snapshot = () => this.state
 
-  private publish(prefs: Preferences, sync: SyncState) {
-    if (prefs === this.state.prefs && sync === this.state.sync) return
-    this.state = { prefs, sync }
+  private publish(prefs: Preferences, sync: SyncState, runtime: Pick<Snapshot, 'otherMix' | 'keyRevision'> = this.state) {
+    const { otherMix, keyRevision } = runtime
+    if (prefs === this.state.prefs && sync === this.state.sync && equal(otherMix, this.state.otherMix) &&
+      keyRevision === this.state.keyRevision) return
+    this.state = { prefs, sync, otherMix, keyRevision }
     this.listeners.forEach(listener => listener())
   }
 
@@ -75,14 +82,19 @@ class Workspace {
       const writing = !!this.revision && !equal(this.baseline, sent)
       let response = await exchange(writing ? { action: 'save', revision: this.revision, prefs: sent }
         : { action: 'read', revision: this.revision })
-      if (response?.data.revision === null) {
+      if (response.data?.revision === null) {
         // 仅没有共享配置时执行首次迁移，两个窗口同时初始化时由服务端裁决。
         response = await exchange({ action: 'save', revision: null, prefs: sent })
       }
+      if (response.data?.revision && !response.data.prefs.speech) {
+        // v1 已有共享文案，只从首个新版页面补入声音参数。并发升级仍使用原版本号校验。
+        const { revision, prefs } = response.data
+        response = await exchange({ action: 'save', revision, prefs: { ...prefs, speech: sent.speech } })
+      }
       let prefs = this.state.prefs
-      if (response) {
-        const { data, conflict } = response
-        if (data.revision === null) throw Error('sync')
+      const { data, conflict } = response
+      if (data) {
+        if (data.revision === null || !data.prefs.speech) throw Error('sync')
         const base = writing && !conflict ? sent : this.baseline
         const local = displayPreferences(prefs)
         const next = mergeEdits(base, local, data.prefs)
@@ -91,15 +103,15 @@ class Workspace {
         }
         this.revision = data.revision
         this.baseline = data.prefs
-        if (!equal(local.channels, next.channels)) {
-          this.mixListeners.forEach(listener => listener(local.channels, next.channels))
+        if (!equal(local.channels, next.channels) || !equal(local.speech, next.speech)) {
+          this.mixListeners.forEach(listener => listener(local, next))
         }
         if (!equal(local, next)) prefs = withDisplay(prefs, next)
       }
       const next = displayPreferences(prefs)
       const pending = !equal(this.baseline, next)
-      if (response || this.state.sync !== 'ready') savePending(pending ? { base: this.baseline, next } : undefined)
-      this.publish(prefs, pending ? 'saving' : 'ready')
+      if (data || this.state.sync !== 'ready') savePending(pending ? { base: this.baseline, next } : undefined)
+      this.publish(prefs, pending ? 'saving' : 'ready', response)
       if (pending) this.scheduleSave()
     } catch {
       this.publish(this.state.prefs, 'offline')

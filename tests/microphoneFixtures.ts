@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { micEndpoint, micHeader, type SoundDevices } from '../src/core/microphoneTypes'
+import { micEndpoint, micHeader, type MixActivity, type SoundDevices } from '../src/core/microphoneTypes'
 
 declare global {
   interface Window {
@@ -11,7 +11,9 @@ declare global {
       freezeLevels: boolean
       voice: number
       commands: { action: string; id?: number; request?: number; mic?: number; speech?: number;
-        input?: { id: number } | null; priority?: boolean; wav?: string }[]
+        input?: { id: number } | null; priority?: boolean; speed?: number; wav?: string }[]
+      owner?: string
+      activity?: MixActivity
       devices: SoundDevices
       open: number
       active: number
@@ -54,6 +56,7 @@ export async function mockMicrophone(page: Page, finishAfter = 0) {
       }
       if (url === endpoint + 'open') {
         if (cmd.output?.id !== 9 || t.active) return Response.json({ error: 'busy' }, { status: 409 })
+        t.owner = cmd.page
         t.open++
         const body = new ReadableStream({
           start(controller) {
@@ -79,6 +82,7 @@ export async function mockMicrophone(page: Page, finishAfter = 0) {
         return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson', [header]: 'mix-fixture-only' } })
       }
       if (url !== endpoint + 'control' || new Headers(init?.headers).get(header) !== 'mix-fixture-only') throw Error('会话无效')
+      if (cmd.action === 'beat') t.activity = cmd.activity
       if (cmd.action !== 'beat') t.commands.push({ ...cmd, ...(cmd.wav && { wav: cmd.wav.slice(0, 12) }) })
       if (cmd.action === 'play' && finishAfter) {
         const reply = t.message

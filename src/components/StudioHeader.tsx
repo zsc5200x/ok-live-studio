@@ -34,11 +34,11 @@ function Preferences() {
   return <Modal title="工作台设置" onClose={close}>
     <p className="muted" role="status">{{
       local: '常用设置保存在当前浏览器中。',
-      ready: '文案、场景和显示设置已在本机浏览器间同步。',
+      ready: '文案、场景、显示设置和 TTS 朗读参数已在本机浏览器间同步。',
       saving: '正在保存到本机工作台…',
       offline: '暂时无法连接本机工作台，将自动重试同步。',
     }[sync]}</p>
-    {sync !== 'local' && <p className="muted">上传的素材、录制文件、评论连接、设备授权和朗读设置由各浏览器单独管理。</p>}
+    {sync !== 'local' && <p className="muted">上传的素材、录制文件、评论连接和设备授权由各浏览器单独管理。腾讯云合成由发起页面确认，同一时间只由一个页面转发声音。</p>}
     <div className="settings-row">预览比例<Select label="选择预览比例" choices={Object.keys(ratios)} value={prefs.ratio}
       onChange={v => patch({ ratio: v as Ratio })} /></div>
     <div className="settings-row">画面适配<Select label="画面适配" choices={['填满画面', '完整显示']}

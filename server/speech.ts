@@ -8,8 +8,10 @@ import { tts } from 'tencentcloud-sdk-nodejs-tts'
 import type { Connect } from 'vite'
 import { speechLimit, speechText, voices } from '../src/core/speechOptions'
 import { isLocalStudio } from './local'
+import { validCredentials, type Credentials } from './keychain'
+import type { StudioRuntime } from './runtime'
 
-type Keys = { secretId: string; secretKey: string; token?: string }
+type Keys = Credentials & { token?: string }
 type CloudClient = InstanceType<typeof tts.v20190823.Client>
 const local = process.platform === 'darwin'
 
@@ -57,9 +59,10 @@ async function readInput(req: IncomingMessage): Promise<Record<string, unknown> 
   return body && typeof body === 'object' && !Array.isArray(body) ? body : null
 }
 
-// 浏览器只持有当前页的临时句柄。关闭/刷新页面主动释放，异常离开由空闲超时兜底。
-export function speechMiddleware(keys?: Keys): Connect.NextHandleFunction {
+// 正式版 Mac 使用钥匙串。独立预览和旧版的临时句柄仍按原行为释放，不影响共享密钥。
+export function speechMiddleware(keys?: Keys, runtime?: StudioRuntime): Connect.NextHandleFunction {
   const configured = keys && cloudClient(keys)
+  let writing = false
   const sessions = new Map<string, { client: CloudClient; timer: NodeJS.Timeout }>()
   let pending = 0
   function release(id: string) {
@@ -83,24 +86,48 @@ export function speechMiddleware(keys?: Keys): Connect.NextHandleFunction {
       const body = await readInput(req).catch(() => null)
       if (!body) return json(400, { error: 'invalid' })
       const id = typeof body.session === 'string' ? body.session : ''
+      const shared = body.workspace === true && req.headers['x-studio-preview'] !== '1' ? runtime : undefined
+      const store = !configured && shared?.keychain
+      if (body.workspace === true && (!shared || body.session !== undefined)) return json(400, { error: 'invalid' })
       if (path === '/api/tts/status') {
+        if (shared) {
+          const keyRevision = shared.keyRevision
+          try {
+            const cloud = configured ? 'server' : store && await store.has() ? 'keychain' : 'none'
+            if (writing || keyRevision !== shared.keyRevision) return json(409, { error: 'changed' })
+            return json(200, { local, cloud, keychain: !!store, keyRevision })
+          } catch { return json(503, { error: 'keychain' }) }
+        }
         return json(200, { local, cloud: sessions.has(id) ? 'session' : configured ? 'server' : 'none' })
+      }
+      if (shared && (path === '/api/tts/credentials' || path === '/api/tts/forget')) {
+        if (!store) return json(403, { error: 'keychain' })
+        if (writing || shared.keyRevision !== body.keyRevision) return json(409, { error: 'changed' })
+        const erase = path === '/api/tts/forget'
+        if (erase && body.confirm !== true) return json(400, { error: 'invalid' })
+        const credentials = validCredentials(body.secretId, body.secretKey)
+        if (!erase && !credentials) return json(400, { error: 'keys' })
+        writing = true
+        try {
+          if (erase) await store.remove()
+          else if (!await store.add(credentials!)) return json(409, { error: 'changed' })
+          shared.keyRevision = randomUUID()
+          return json(200, { ok: true })
+        } catch { return json(503, { error: 'keychain' }) }
+        finally { writing = false }
       }
       if (path === '/api/tts/forget') {
         release(id)
         return json(200, { ok: true })
       }
       if (path === '/api/tts/credentials') {
-        const { secretId, secretKey } = body
-        if (typeof secretId !== 'string' || typeof secretKey !== 'string' ||
-            !/^[\x21-\x7e]{8,128}$/.test(secretId) || !/^[\x21-\x7e]{8,256}$/.test(secretKey)) {
-          return json(400, { error: 'keys' })
-        }
+        const credentials = validCredentials(body.secretId, body.secretKey)
+        if (!credentials) return json(400, { error: 'keys' })
         if (sessions.size >= 16 && !sessions.has(id)) return json(429, { error: 'busy' })
         release(id)
         const session = randomUUID()
         const timer = setTimeout(() => release(session), 3600_000).unref()
-        sessions.set(session, { client: cloudClient({ secretId, secretKey }), timer })
+        sessions.set(session, { client: cloudClient(credentials), timer })
         return json(200, { session })
       }
       if (path !== '/api/tts/synthesize') return json(404, { error: 'missing' })
@@ -114,12 +141,22 @@ export function speechMiddleware(keys?: Keys): Connect.NextHandleFunction {
       if (!cloud && !local) return json(503, { error: 'local' })
       if (cloud && body.consent !== true) return json(403, { error: 'consent' })
       const saved = sessions.get(id)
-      const client = id ? saved?.client : configured
-      if (cloud && !client) return json(409, { error: 'unconfigured' })
+      let client = id ? saved?.client : configured
+      if (cloud && shared && (writing || body.keyRevision !== shared.keyRevision)) return json(409, { error: 'changed' })
       if (pending >= 4) return json(429, { error: 'busy' })
       if (res.destroyed) return
       pending++
       try {
+        // 查询状态只读属性。仅在当前页面已同意且确实请求合成时取值，不在服务里长期缓存。
+        if (cloud && store && shared) {
+          let credentials
+          try { credentials = await store.read() }
+          catch { return json(503, { error: 'keychain' }) }
+          if (res.destroyed || controller.signal.aborted) return
+          if (writing || body.keyRevision !== shared.keyRevision) return json(409, { error: 'changed' })
+          if (credentials) client = cloudClient(credentials)
+        }
+        if (cloud && !client) return json(409, { error: 'unconfigured' })
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
         if (cloud) saved?.timer.refresh()
         const audio = cloud ? await cloudAudio(client!, text, voice, signal) : await macAudio(text, voice, signal)
@@ -139,7 +176,7 @@ export function speechMiddleware(keys?: Keys): Connect.NextHandleFunction {
   }
 }
 
-export function speechFromEnv(env: Record<string, string | undefined>) {
+export function speechFromEnv(env: Record<string, string | undefined>, runtime?: StudioRuntime) {
   const secretId = env.TENCENTCLOUD_SECRET_ID, secretKey = env.TENCENTCLOUD_SECRET_KEY
-  return speechMiddleware(secretId && secretKey ? { secretId, secretKey, token: env.TENCENTCLOUD_TOKEN || undefined } : undefined)
+  return speechMiddleware(secretId && secretKey ? { secretId, secretKey, token: env.TENCENTCLOUD_TOKEN || undefined } : undefined, runtime)
 }

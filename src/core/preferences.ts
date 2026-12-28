@@ -68,13 +68,14 @@ export function restorePreferences(input: unknown): Preferences {
   return result
 }
 
-// 只共享工作台显示所需的配置。系统收音许可、设备连接、TTS 及音乐文件选择始终属于本页。
+// 只同步音色、语速等白名单字段。密钥、计费同意、设备连接和自动朗读会话不进入工作台快照。
 export function displayPreferences(prefs: Preferences) {
   const { header, footer, info, services, scenes, current, channels, ratio, fit, transition,
     duration, wave, profile, motion, running, mirror } = prefs
   const { mode, react, sensitivity, droplet } = prefs.voiceOrb
   return { header, footer, info, services, scenes, current, channels, ratio, fit, transition,
-    duration, wave, profile, motion, running, mirror, voiceOrb: { mode, react, sensitivity, droplet } }
+    duration, wave, profile, motion, running, mirror, voiceOrb: { mode, react, sensitivity, droplet },
+    speech: speechPreferences(prefs.speech) }
 }
 
 export type DisplayPreferences = ReturnType<typeof displayPreferences>
