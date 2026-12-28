@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useSimulation } from './simulation'
-import { readPreferences, savePreferences, useLibrary, type AccessibleMedia } from './storage'
+import { savePreferences, useLibrary, type AccessibleMedia } from './storage'
+import { workspace } from './workspace'
 import { useRecording } from './recording'
 import { useCapture } from './capture'
 import { usePlaybackMeter } from './playback'
@@ -9,7 +10,9 @@ import { useMicrophone } from './microphone'
 import { newSource, statusLabel, updateSource, visibleSource, type DialogId, type Preferences, type Scene, type Status } from './model'
 
 function useController() {
-  const [prefs, setPrefs] = useState(readPreferences)
+  const { prefs, sync } = useSyncExternalStore(workspace.subscribe, workspace.snapshot)
+  const setPrefs = workspace.update
+  useEffect(workspace.watch, [])
   const [dialog, open] = useState<DialogId>(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number>(0)
@@ -23,10 +26,16 @@ function useController() {
   const storeFailed = useRef(false)
   useEffect(() => {
     const saved = savePreferences(prefs)
-    if (!saved && !storeFailed.current) notify('无法保存设置，当前修改仅在本次打开时有效')
+    if (!saved && !storeFailed.current) notify(sync === 'local' ? '无法保存设置，当前修改仅在本次打开时有效' : '浏览器无法缓存设置，请检查站点存储权限')
     storeFailed.current = !saved
-  }, [prefs, notify])
-  const save = () => notify(savePreferences(prefs) ? '设置已保存到本机' : '保存失败，请检查浏览器的存储权限')
+  }, [prefs, notify, sync])
+  useEffect(() => {
+    if (sync === 'offline') notify('本机同步暂时中断，已保留当前内容，将自动重试')
+  }, [sync, notify])
+  const save = () => {
+    if (sync !== 'local') return void workspace.sync()
+    notify(savePreferences(prefs) ? '设置已保存到本机' : '保存失败，请检查浏览器的存储权限')
+  }
   const scene = prefs.scenes.find(s => s.id === prefs.current)!
   const source = visibleSource(scene)
   const library = useLibrary(notify)
@@ -107,8 +116,19 @@ function useController() {
   const playback = usePlaybackMeter()
   const speech = useCommentSpeech(prefs.speech, prefs.channels.master, status, playback.watch, notify)
   const microphone = useMicrophone(speech.reader, prefs.channels.mic, prefs.channels.master, prefs.speech, notify)
+  // 其他浏览器调整旋钮可以更新显示，但不能把本页已静音的真人麦或朗读重新送到虚拟设备。
+  const { bridge, state: mix } = microphone
+  useLayoutEffect(() => workspace.beforeRemoteMix((before, after) => {
+    const silent = (track: Preferences['channels']['mic']) => track.muted || !track.volume
+    const blocked = (track: Preferences['channels']['master']) => silent(track) || track.device !== '混合输出'
+    const mic = (mix.mic || mix.pending === 'mic') && silent(before.mic) && !silent(after.mic)
+    const reading = (mix.speech || mix.pending === 'speech') && blocked(before.master) && !blocked(after.master)
+    if (mic) bridge.disable('mic')
+    if (reading) bridge.disable('speech')
+    if (mic || reading) notify('其他页面已恢复音量，本页已停止对应转发。如需继续请手动开启。')
+  }), [bridge, mix.mic, mix.pending, mix.speech, notify])
   return {
-    prefs, patch, save, notify, toast, dialog, open, close: () => open(null),
+    prefs, sync, patch, save, notify, toast, dialog, open, close: () => open(null),
     scene, source, media, updateScene, applyAsset, chooseScene, nextScene, library,
     status, changeStatus, elapsed, stats, system, cheer, capture,
     stage, preview, full, fullscreen, record, audioPlaying, playAudio, playback, speech, microphone,

@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useStudio } from '../core/studio'
 import type { Info } from '../core/model'
+import { mergeEdits } from '../core/preferences'
 import { Actions, IconButton, Modal, Select } from './ui'
 import ServiceCards from './ServiceCards'
 
@@ -43,7 +44,8 @@ function InfoDialog({ field, live, reset }: {
   field: Field; live: (draft: Info) => void; reset: () => void
 }) {
   const { prefs, close, patch, notify } = useStudio()
-  const [draft, setDraft] = useState(prefs.info)
+  const [original] = useState(prefs.info)
+  const [draft, setDraft] = useState(original)
   const [index, setIndex] = useState<number>()
   const [tag, setTag] = useState('')
   const [error, errorText] = useState('')
@@ -68,7 +70,7 @@ function InfoDialog({ field, live, reset }: {
     if (!draft.category.trim()) return errorText('请选择或填写直播分类')
     const tags = acceptTag()
     if (!tags) return
-    patch({ info: { ...draft, tags, title: draft.title.trim(), category: draft.category.trim() } })
+    patch({ info: mergeEdits(original, { ...draft, tags, title: draft.title.trim(), category: draft.category.trim() }, prefs.info) })
     cancel(); notify(fields[field] + '已更新')
   }
   return <Modal wide={all} title={'编辑' + fields[field]} onClose={cancel}>

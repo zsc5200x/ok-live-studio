@@ -5,7 +5,8 @@ const localChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 const browser = await chromium.launch({headless:true, executablePath: existsSync(localChrome) ? localChrome : undefined})
 const dest = process.env.SHOTS || 'docs/previews'
 await mkdir(dest, { recursive:true })
-const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'no-preference' })
+const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'no-preference',
+  extraHTTPHeaders: { 'X-Studio-Preview': '1' } })
 page.on('pageerror', e => console.error('页面报错', e))
 page.on('console', m => { if(m.type()==='error' || m.type()==='warning') console.log(m.type(), m.text()) })
 await page.goto(process.env.STUDIO_URL || 'http://127.0.0.1:5173/', {waitUntil:'networkidle'})

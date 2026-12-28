@@ -1,6 +1,7 @@
 import { useId, useState, type CSSProperties } from 'react'
 import { Check, Images, MonitorSmartphone, Pencil, PenLine } from 'lucide-react'
 import { appNames, cardLimits, defaultServices, serviceApps, type ServiceApp, type ServiceCard } from '../core/services'
+import { mergeEdits } from '../core/preferences'
 import { useStudio } from '../core/studio'
 import { Actions, Modal } from './ui'
 import chatgpt from './app-icons/chatgpt.svg?inline'
@@ -67,7 +68,8 @@ function ServiceEditor({ app, initial, field, close }: {
   app: ServiceApp; initial: ServiceCard; field: EditField; close: () => void
 }) {
   const { prefs, patch, notify } = useStudio()
-  const [draft, setDraft] = useState(initial)
+  const [original] = useState(initial)
+  const [draft, setDraft] = useState(original)
   const valid = !!draft.name.trim() && !!draft.title.trim() && draft.lines.some(line => line.trim())
   function updateLine(index: number, text: string) {
     const lines: ServiceCard['lines'] = [...draft.lines]
@@ -81,7 +83,8 @@ function ServiceEditor({ app, initial, field, close }: {
       name: draft.name.trim(), title: draft.title.trim(), lines: [first.trim(), second.trim(), third.trim(), fourth.trim()],
     }
     const services = prefs.services
-    patch({ services: { ...services, cards: { ...services.cards, [app]: card } } })
+    patch({ services: { ...services, cards: { ...services.cards,
+      [app]: mergeEdits(original, card, services.cards[app]) } } })
     close()
     notify(card.name + ' 文案已更新')
   }
@@ -118,7 +121,8 @@ function ServiceEditor({ app, initial, field, close }: {
 export default function ServiceCards() {
   const { prefs: { services }, patch } = useStudio()
   const { cards, selected } = services
-  const [field, edit] = useState<EditField>()
+  const [editor, setEditor] = useState<{ app: ServiceApp; field: EditField }>()
+  const edit = (field: EditField) => setEditor({ app: selected, field })
   return <div className="service-cards">
     <div className="app-options" role="group" aria-label="选择应用">
       {serviceApps.map(app => {
@@ -136,6 +140,6 @@ export default function ServiceCards() {
     <div className="service-content" aria-live="polite" aria-atomic="true">
       <CardFace app={selected} key={selected} card={cards[selected]} edit={edit} />
     </div>
-    {field !== undefined && <ServiceEditor app={selected} initial={cards[selected]} field={field} close={() => edit(undefined)} />}
+    {editor && <ServiceEditor app={editor.app} initial={cards[editor.app]} field={editor.field} close={() => setEditor(undefined)} />}
   </div>
 }

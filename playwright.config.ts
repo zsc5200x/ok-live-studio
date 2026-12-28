@@ -11,6 +11,8 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL,
+    // 即使显式指定了正在运行的工作台地址，常规测试也使用独立页面。
+    extraHTTPHeaders: { 'X-Studio-Preview': '1' },
     locale: 'zh-CN',
     viewport: { width: 1440, height: 900 },
     launchOptions: { executablePath: existsSync(macChrome) ? macChrome : undefined },

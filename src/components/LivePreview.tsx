@@ -64,7 +64,7 @@ function Feed({ item, last, paused, onBlock, sound }: {
 
 export default function LivePreview() {
   const { prefs, patch, scene, media, status, elapsed, preview, stage, full, fullscreen, nextScene,
-    library, record, applyAsset, notify, toast, capture } = useStudio()
+    library, record, applyAsset, notify, toast, capture, source, sync } = useStudio()
   const [ratioOpen, toggleRatios] = useState(false)
   const [paused, setPaused] = useState(false)
   const [previous, setPrevious] = useState<AccessibleMedia>()
@@ -129,8 +129,11 @@ export default function LivePreview() {
       {windowTrack ? <WindowFeed track={windowTrack} fit={fit} /> : <>
         {previous && <Feed key={previous.id} item={previous} last paused sound={false} onBlock={blocked} />}
         {media && <Feed key={media.id} item={media} sound={videoSound} paused={paused || status === 'paused'} onBlock={blocked} />}
-        {!media && library.ready && <div className="no-source"><Clapperboard />暂无可见画面
-          <span>启用素材来源，或上传新的背景</span></div>}
+        {!media && library.ready && <div className="no-source"><Clapperboard />
+          {source && sync !== 'local'
+            ? <>当前浏览器没有这份素材<span>请在导入素材的浏览器中预览，或切换到内置场景</span></>
+            : <>暂无可见画面<span>启用素材来源，或上传新的背景</span></>}
+        </div>}
       </>}
     </div>
     <div className="preview-status">

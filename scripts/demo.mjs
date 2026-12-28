@@ -10,6 +10,7 @@ const dir = '.taste-skill/demo'
 await mkdir(dir, {recursive:true})
 await mkdir('交付', {recursive:true})
 const context = await browser.newContext({
+  extraHTTPHeaders: { 'X-Studio-Preview': '1' },
   viewport:size, locale:'zh-CN', recordVideo:{dir, size},
 })
 const page = await context.newPage()

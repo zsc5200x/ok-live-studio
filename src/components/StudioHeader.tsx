@@ -2,18 +2,20 @@ import { useState } from 'react'
 import { BookOpenText, Mic, FolderOpen, MessageCircle, ScanEye, SquarePen } from 'lucide-react'
 import { useStudio } from '../core/studio'
 import { ratios, type Ratio } from '../core/model'
+import { mergeEdits } from '../core/preferences'
 import { Actions, Avatar, IconButton, Modal, Select, Toggle } from './ui'
 import MediaLibrary from './MediaLibrary'
 import BrandMark from './BrandMark'
 
 function Profile() {
   const { prefs, patch, close, notify } = useStudio()
-  const [name, setName] = useState(prefs.profile.name)
-  const [avatar, select] = useState(prefs.profile.avatar)
+  const [original] = useState(prefs.profile)
+  const [name, setName] = useState(original.name)
+  const [avatar, select] = useState(original.avatar)
   return <Modal title="主播资料" onClose={close}>
     <form className="form" onSubmit={e => {
       e.preventDefault()
-      patch({ profile: { name: name.trim(), avatar } })
+      patch({ profile: mergeEdits(original, { name: name.trim(), avatar }, prefs.profile) })
       close(); notify('主播资料已更新')
     }}>
       <label className="field">主播昵称
@@ -28,9 +30,15 @@ function Profile() {
   </Modal>
 }
 function Preferences() {
-  const { prefs, patch, close, open } = useStudio()
+  const { prefs, sync, patch, close, open } = useStudio()
   return <Modal title="工作台设置" onClose={close}>
-    <p className="muted">工作台在本机运行，常用设置保存在当前浏览器中。</p>
+    <p className="muted" role="status">{{
+      local: '常用设置保存在当前浏览器中。',
+      ready: '文案、场景和显示设置已在本机浏览器间同步。',
+      saving: '正在保存到本机工作台…',
+      offline: '暂时无法连接本机工作台，将自动重试同步。',
+    }[sync]}</p>
+    {sync !== 'local' && <p className="muted">上传的素材、录制文件、评论连接、设备授权和朗读设置由各浏览器单独管理。</p>}
     <div className="settings-row">预览比例<Select label="选择预览比例" choices={Object.keys(ratios)} value={prefs.ratio}
       onChange={v => patch({ ratio: v as Ratio })} /></div>
     <div className="settings-row">画面适配<Select label="画面适配" choices={['填满画面', '完整显示']}
@@ -47,13 +55,14 @@ function Preferences() {
 }
 function HeaderEditor() {
   const { prefs, patch, close, notify } = useStudio()
-  const [title, setTitle] = useState(prefs.header.title)
-  const [subtitle, setSubtitle] = useState(prefs.header.subtitle)
+  const [original] = useState(prefs.header)
+  const [title, setTitle] = useState(original.title)
+  const [subtitle, setSubtitle] = useState(original.subtitle)
   return <Modal title="编辑顶部文字" onClose={close}>
     <form className="form" onSubmit={e => {
       e.preventDefault()
       if (!title.trim()) return
-      patch({ header: { title: title.trim(), subtitle: subtitle.trim() } })
+      patch({ header: mergeEdits(original, { title: title.trim(), subtitle: subtitle.trim() }, prefs.header) })
       close(); notify('顶部文字已更新')
     }}>
       <label className="field">主标题

@@ -9,7 +9,7 @@ type Edit = { mode: 'add' } | { mode: 'edit' | 'remove'; scene: Scene }
 function SceneCover({ cover, media }: { cover?: string; media?: string }) {
   const { library } = useStudio()
   if (cover?.startsWith('avatar:')) return <Avatar id={Number(cover.slice(7))} />
-  return <Thumb media={library.find(cover ?? media)} />
+  return <Thumb media={library.find(cover) ?? library.find(media)} />
 }
 
 function SceneForm({ edit, cancel }: { edit: Edit; cancel: () => void }) {
@@ -23,7 +23,10 @@ function SceneForm({ edit, cancel }: { edit: Edit; cancel: () => void }) {
   function submit() {
     if (!name.trim()) { setError('请填写场景名称'); return }
     if (active) {
-      updateScene({ ...active, name: name.trim(), cover })
+      const current = prefs.scenes.find(item => item.id === active.id)
+      if (!current) { setError('该场景已在其他页面移除，请返回场景列表'); return }
+      updateScene({ ...current, name: name.trim() === active.name ? current.name : name.trim(),
+        cover: cover === active.cover ? current.cover : cover })
       notify('场景已更新')
     } else {
       const next = newScene(name.trim(), media, library.find(media)?.type === 'video' ? 'video' : 'background', cover)

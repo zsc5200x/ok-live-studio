@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties } from 'react'
 import type { Preferences } from '../core/model'
+import { mergeEdits } from '../core/preferences'
 import { useStudio } from '../core/studio'
 import { Actions, Modal } from './ui'
 
@@ -34,13 +35,14 @@ function FooterArtwork({ text, note }: Preferences['footer']) {
 
 function FooterEditor() {
   const { prefs, patch, close, notify } = useStudio()
-  const [text, setText] = useState(prefs.footer.text)
-  const [note, setNote] = useState(prefs.footer.note)
+  const [original] = useState(prefs.footer)
+  const [text, setText] = useState(original.text)
+  const [note, setNote] = useState(original.note)
   return <Modal title="编辑底部文字" onClose={close}>
     <form className="form" onSubmit={event => {
       event.preventDefault()
       if (!text.trim()) return
-      patch({ footer: { text: text.trim(), note: note.trim() } })
+      patch({ footer: mergeEdits(original, { text: text.trim(), note: note.trim() }, prefs.footer) })
       close()
       notify('底部文字已更新')
     }}>
