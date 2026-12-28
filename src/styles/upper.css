@@ -83,161 +83,44 @@ body:has(.preview.expanded) { overflow: hidden; }
 .ratio-selector, .uploader { position: relative; }
 .ratio-button { display: flex; align-items: center; gap: 6px; padding: 0 .5em; }
 .ratio-button svg { width: 1em; }
-.ratio-menu, .float-menu {
+.ratio-menu {
   position: absolute; bottom: calc(100% + 6px); right: 0; background: #242131f8; z-index: 12; box-shadow: 0 12px 30px #05030d66;
   padding: 5px; border: var(--border); border-radius: 10px; animation: open-soft .15s;
 }
-.ratio-menu button, .float-menu button { border-radius: 6px; padding: .66em 1.15em; display: flex; align-items: center; gap: .6em; white-space: nowrap; width: 100%; }
-.ratio-menu button[aria-pressed=true], .ratio-menu button:hover, .float-menu button:hover { background: #ffffff0e; color: var(--focus); }
+.ratio-menu button { border-radius: 6px; padding: .66em 1.15em; display: flex; align-items: center; gap: .6em; white-space: nowrap; width: 100%; }
+.ratio-menu button[aria-pressed=true], .ratio-menu button:hover { background: #ffffff0e; color: var(--focus); }
 .preview-toolbar .error-text { position: absolute; width: 210px; bottom: 125%; right: 0; background: #241424ee; padding: .9em; border-radius: 7px; }
 
-/* 双猫精灵伴播 */
-.sprite-panel {
-  display: grid; grid-template-rows: minmax(0, 1fr) 9.35%; gap: 2%;
-  position: relative; min-height: 0; container-type: inline-size;
-}
-.sprite-sanctuary {
-  contain: paint; will-change: transform;
-  position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
-  border-radius: calc(var(--radius) * 1.15); border: 1px solid #e6d8ff1c;
+/* 三维液态语音球（融入工作台深色暮紫毛玻璃主题，无文字、无多余界面） */
+.voice-orb-panel {
+  position: relative; display: flex; min-height: 0; min-width: 0;
+  border-radius: calc(var(--radius) * 1.1); overflow: hidden;
+  border: 1px solid #e6d8ff1c;
   background:
-    radial-gradient(ellipse 64% 52% at 24% 64%, #576cf626, transparent 74%),
-    radial-gradient(ellipse 64% 52% at 78% 64%, #e57dff24, transparent 74%),
-    radial-gradient(ellipse 90% 42% at 50% 0%, #8c65e81f, transparent 75%),
-    linear-gradient(180deg, #120d1b9c 0%, #161026b8 50%, #1a122b96 100%);
-  box-shadow: inset 0 1px 0 #ffffff17, inset 0 -20px 38px #0b07166e;
+    radial-gradient(circle at 50% 50%, #6e59ab2e 0%, #392d5c1c 46%, transparent 74%),
+    radial-gradient(ellipse 68% 54% at 22% 76%, #576cf61f, transparent 74%),
+    radial-gradient(ellipse 58% 48% at 82% 20%, #ff6da817, transparent 72%),
+    linear-gradient(180deg, #100e1da8 0%, #141126c2 52%, #171228a8 100%);
+  box-shadow: inset 0 1px 0 #ffffff16, inset 0 -20px 38px #09061466;
   transition: border-color .3s, box-shadow .3s;
 }
-.sprite-sanctuary[data-live=true] {
-  border-color: #ff9ec93d;
-  box-shadow: inset 0 1px 0 #ffe0ef26, inset 0 -20px 38px #13092075, 0 0 22px #a35eff1f;
+.voice-orb-panel[data-live=true] {
+  border-color: #ff9ec938;
+  box-shadow: inset 0 1px 0 #ffe0ef22, inset 0 -20px 38px #12091f70, 0 0 22px #9b59ff1c;
 }
-.sprite-settings {
-  position: absolute; top: 2%; right: 3%; z-index: 3; color: #c7bed6;
-  width: clamp(28px, 9.2cqw, 36px); height: clamp(28px, 9.2cqw, 36px);
+.voice-orb-stage {
+  position: relative; flex: 1; width: 100%; height: 100%; min-height: 0;
+  display: block; background: transparent; border-radius: inherit;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+  touch-action: pan-y pinch-zoom;
 }
-.sprite-settings svg { width: clamp(13px, 5cqw, 17px); height: auto; }
-
-.sprite-stage {
-  isolation: isolate;
-  --gx: 0; --gy: 0;
-  position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column;
-  padding: .5% 3% 6%; overflow: hidden;
+.voice-orb-stage:active:not(:disabled) {
+  transform: none; cursor: grabbing;
 }
-.stage-aurora {
-  position: absolute; inset: -6%; pointer-events: none; z-index: 0;
-  background:
-    radial-gradient(circle at 50% 34%, #a882ff1f 0%, transparent 46%),
-    radial-gradient(circle at 27% 58%, #6c88ff36 0%, transparent 48%),
-    radial-gradient(circle at 73% 58%, #f189ff33 0%, transparent 48%),
-    radial-gradient(ellipse 72% 26% at 50% 84%, #ffd29d1f 0%, transparent 72%);
-  transform: translate3d(calc(var(--gx) * 8px), calc(var(--gy) * 6px), 0);
-  transition: transform .25s ease-out;
+.voice-orb-stage:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: -3px;
 }
-.stardust-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
-.stardust-layer i {
-  position: absolute; border-radius: 50%; background: #fff8ff;
-  box-shadow: 0 0 7px #dfc3ff, 0 0 13px #9d78ff; opacity: .35;
-  animation: stardust-twinkle 3.4s ease-in-out infinite;
-}
-.music-notes { position: absolute; inset: 14% 10% auto; display: flex; justify-content: space-around; pointer-events: none; z-index: 3; }
-.music-notes span {
-  color: #e8c7ff; font-size: clamp(12px, 4.8cqw, 17px); opacity: .85;
-  text-shadow: 0 0 10px #b980ff; animation: note-float 2.2s ease-in-out infinite;
-}
-.music-notes span:nth-child(2) { animation-delay: .7s; color: #ffb6dc; }
-.music-notes span:nth-child(3) { animation-delay: 1.4s; color: #a7d4ff; }
-
-.astral-pedestal {
-  position: absolute; left: 5.5%; right: 5.5%; bottom: 17%; height: 16%;
-  pointer-events: none; z-index: 1;
-}
-.astral-ring {
-  position: absolute; inset: 14% 0 0; border-radius: 50%;
-  background: radial-gradient(ellipse at center, #c298ff2e 0%, #7d55d81c 52%, transparent 76%);
-  border: 1px solid #e4cbff2e;
-  box-shadow: 0 0 22px #955eff26, inset 0 0 16px #ca9eff22;
-}
-.astral-core {
-  position: absolute; inset: 32% 14% 14%; border-radius: 50%;
-  border: 1px dashed #ffe1f736;
-  animation: pedestal-pulse 4.5s ease-in-out infinite;
-}
-.sprite-sanctuary[data-live=true] .astral-ring {
-  border-color: #ffb1d84d;
-  background: radial-gradient(ellipse at center, #ff96c933 0%, #9b62f524 54%, transparent 76%);
-}
-
-/* 加载期保留原画，首个骨骼帧就绪后由舞台接管。 */
-.pet-stage {
-  position: absolute; inset: 0; z-index: 2; width: 100%; height: 90%;
-  pointer-events: none; display: block; contain: strict; will-change: transform;
-}
-.cat-pair {
-  position: relative; z-index: 3; flex: 1; min-height: 0; user-select: none;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 1.5%;
-}
-.cat-actor {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-  min-height: 0; width: 100%; border-radius: 14px; padding: 1% 0 .5%; touch-action: pan-y pinch-zoom;
-}
-.pet-stage[data-positions=swapped] + .cat-pair .fairy { order: -1; }
-.pet-stage[data-positions=pass] + .cat-pair .cat-tag { opacity: 0; transition: opacity .07s; }
-.cat-actor:focus-visible { outline-offset: -2px; }
-.cat-actor:active:not(:disabled) { transform: none; }
-.cat-figure {
-  flex: 1; min-height: 0; width: 100%; display: grid; place-items: center;
-  grid-template-rows: minmax(0,1fr); pointer-events: none;
-}
-.cat-figure img { width: auto; height: auto; max-width: 103%; max-height: 96%; object-fit: contain; }
-.pet-stage[data-state=ready] + .cat-pair .cat-figure { visibility: hidden; }
-.pet-stage[data-state=error] ~ .cat-pair::before {
-  content: "动画加载失败，请刷新重试"; position: absolute; top: 0; color: #ffc9db;
-  width: 100%; text-align: center; font-size: var(--small);
-}
-.cat-tag {
-  margin-top: 3px; display: inline-flex; align-items: center; gap: .25em; flex: none; pointer-events: none;
-  padding: .12em .58em; border-radius: 99px; font-size: clamp(9.5px, 3.6cqw, 12px); font-weight: 600;
-  color: #f3ebff; background: #ffffff0d; border: 1px solid #ffffff18; transition: .2s;
-}
-.cat-actor.mage .cat-tag i { color: #8bb8ff; font-size: .9em; }
-.cat-actor.fairy .cat-tag i { font-size: .85em; }
-.cat-actor:hover .cat-tag, .cat-actor.focused .cat-tag {
-  background: #c59bff24; border-color: #dab8ff4d; color: #fff;
-}
-
-.sprite-dock {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.8%; min-height: 0;
-}
-.dock-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: .3em;
-  height: 100%; min-width: 0; padding-inline: 3px; border-radius: var(--radius);
-  background: #11101d7a; border: 1px solid #e4d8ff1c; color: #efeaf8;
-  font-size: clamp(10.5px, 3.85cqw, 13px); font-weight: 580; white-space: nowrap;
-}
-.dock-btn svg { width: clamp(12px, 4.3cqw, 16px); height: auto; color: #caaef9; transition: transform .2s; }
-.dock-btn:hover { background: #221c37ad; border-color: #cca5ff54; color: #fff; }
-.dock-btn:hover svg { transform: translateY(-1px) scale(1.08); }
-.toy-wand { touch-action: none; user-select: none; -webkit-touch-callout: none; }
-.toy-wand:active { cursor: grabbing; border-color: #ffd084af; background: #4c335d; }
-.toy-wand:active svg { color: #ffdc9d; }
-.dock-btn.primary-dock {
-  background: linear-gradient(128deg, #ab6ff1, #8b53e3);
-  border-color: #e4c7ff59; color: #fff9f1;
-  box-shadow: 0 4px 16px #783fd633;
-}
-.dock-btn.primary-dock svg { color: #fff3cf; }
-.dock-btn.primary-dock:hover { filter: brightness(1.09); box-shadow: 0 6px 20px #965af04d; }
-
-@keyframes stardust-twinkle {
-  0%, 100% { opacity: .2; transform: scale(.85); }
-  50% { opacity: .88; transform: scale(1.25); }
-}
-@keyframes pedestal-pulse {
-  0%, 100% { opacity: .45; transform: scale(.97); }
-  50% { opacity: .85; transform: scale(1.03); }
-}
-@keyframes note-float {
-  0%, 100% { transform: translateY(4px) rotate(-6deg); opacity: .45; }
-  50% { transform: translateY(-7px) rotate(8deg); opacity: .95; }
+.voice-orb-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; pointer-events: none; background: transparent;
 }

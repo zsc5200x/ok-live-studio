@@ -3,6 +3,9 @@ import { useSimulation } from './simulation'
 import { readPreferences, savePreferences, useLibrary, type AccessibleMedia } from './storage'
 import { useRecording } from './recording'
 import { useCapture } from './capture'
+import { usePlaybackMeter } from './playback'
+import { useCommentSpeech } from './commentSpeech'
+import { useMicrophone } from './microphone'
 import { newSource, statusLabel, updateSource, visibleSource, type DialogId, type Preferences, type Scene, type Status } from './model'
 
 function useController() {
@@ -51,7 +54,8 @@ function useController() {
   const [elapsed, setElapsed] = useState(0)
   const timing = useRef({ since: 0, accumulated: 0 })
   const changeStatus = (next: Status) => {
-    if (next === 'offline') capture.stopAll()
+    if (next !== 'live') microphone.bridge.stop()
+    if (next === 'offline') { capture.stopAll(); speech.reader.enable(false) }
     const now = performance.now()
     const log = timing.current
     if (status === 'live') log.accumulated += now - log.since
@@ -100,12 +104,14 @@ function useController() {
   }, [])
   const record = useRecording(stage, prefs.ratio, library.save, notify, () => open('recordings'))
   const [audioPlaying, playAudio] = useState(false)
-  const [soundGroove, setSoundGroove] = useState(false)
+  const playback = usePlaybackMeter()
+  const speech = useCommentSpeech(prefs.speech, prefs.channels.master, status, playback.watch, notify)
+  const microphone = useMicrophone(speech.reader, prefs.channels.mic, prefs.channels.master, prefs.speech, notify)
   return {
     prefs, patch, save, notify, toast, dialog, open, close: () => open(null),
     scene, source, media, updateScene, applyAsset, chooseScene, nextScene, library,
     status, changeStatus, elapsed, stats, system, cheer, capture,
-    stage, preview, full, fullscreen, record, audioPlaying, playAudio, soundGroove, setSoundGroove,
+    stage, preview, full, fullscreen, record, audioPlaying, playAudio, playback, speech, microphone,
   }
 }
 type Controller = ReturnType<typeof useController>

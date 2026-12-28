@@ -60,14 +60,18 @@ try {
   await click(button('保存修改'),950)
   await click(button('开始直播'),1300,450)
   await click(button('开始录制'),1200,450)
-  for (const scene of ['游戏画面','产品展示','主直播间']) await click(button(scene),1350)
-  const stage = page.locator('.pet-stage')
+  const input = page.getByLabel('输入评论')
+  await click(input,250)
+  await input.fill('欢迎大家，有问题可以在这里留言')
+  await click(button('发送评论'),950)
+  for (const scene of ['游戏画面','产品展示','主直播间']) {
+    await click(button('场景切换设置'),400)
+    await click(button('全部场景'),400)
+    await click(button(scene),1350)
+  }
+  const stage = page.locator('.voice-orb-canvas')
   await expect(stage).toHaveAttribute('data-state','ready')
-  for (const [label,delay] of [
-    ['与生菜🥬互动',1300], ['与白菜互动',1700], ['抚摸精灵',2250],
-    ['投喂星糖',2430], ['魔法逗猫',2340], ['双猫共鸣',3110],
-  ]) await click(button(label),delay)
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ok-live-studio.preferences.v1')).sprites.bond)).toBe(85)
+  await click(button('语音球互动'),1400)
   const dial = page.getByRole('slider',{name:'主输出音量'})
   const box = await dial.boundingBox()
   const arc = n => {
@@ -106,6 +110,6 @@ try {
 }
 const input = await video.path()
 console.log('演示原片',input)
-const target = process.env.DEMO_OUTPUT || '交付/工作台操作演示-双猫版.mp4'
+const target = process.env.DEMO_OUTPUT || '交付/工作台操作演示-语音球版.mp4'
 execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n','-ss','0.7','-i',input,'-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',target])
 console.log('已生成',target)

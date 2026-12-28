@@ -1,5 +1,6 @@
 import { picture } from './assets'
 import { defaultServices, type Services } from './services'
+import { speechPreferences, type SpeechPrefs } from './speechOptions'
 
 export type Status = 'offline' | 'live' | 'paused'
 export type Medium = 'image' | 'video' | 'audio'
@@ -63,12 +64,13 @@ export const devices: Record<Channel, string[]> = {
   mic: ['主播麦克风', '嘉宾麦克风', '环境收音'],
   music: ['本地音乐', '视频原声'],
 }
-export interface SpritePrefs {
-  auto: boolean
-  gaze: boolean
+export type VoiceOrbMode = 'breath' | 'standby'
+export interface VoiceOrbPrefs {
+  mode: VoiceOrbMode
   react: boolean
-  particles: boolean
-  bond: number
+  speaker: boolean
+  sensitivity: number
+  droplet: boolean
 }
 export type WaveStyle = 'bars' | 'mirror' | 'ribbon'
 export interface WavePrefs {
@@ -88,14 +90,15 @@ export interface Preferences {
   fit: 'cover' | 'contain'
   transition: keyof typeof effects
   duration: number
-  sprites: SpritePrefs
+  voiceOrb: VoiceOrbPrefs
+  speech: SpeechPrefs
   wave: WavePrefs
   profile: { name: string; avatar: number }
   motion: boolean
   running: boolean
   mirror: boolean
 }
-/** 平台接入使用的消息格式，双猫舞台可独立离线运行。 */
+/** 平台接入使用的消息格式。 */
 export type Message = {
   id: string
   name: string
@@ -104,9 +107,9 @@ export type Message = {
   kind: 'normal' | 'gift' | 'join' | 'like' | 'own'
   time: number
 }
-export type DialogId = 'about' | 'account' | 'settings' | 'library' | 'recordings' | 'sprites'
-  | 'header' | 'footer'
-  | 'mixer' | 'visualizer' | 'monitor' | 'transitions' | 'scenes' | 'controls'
+export type DialogId = 'about' | 'account' | 'settings' | 'library' | 'recordings' | 'voiceOrb'
+  | 'header' | 'footer' | 'comments' | 'speech'
+  | 'mixer' | 'microphone' | 'visualizer' | 'monitor' | 'transitions' | 'scenes' | 'controls'
   | 'title' | 'subtitle' | 'announcement' | 'tags' | 'info' | 'category' | 'audience' | null
 
 export const uid = () => crypto.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2)
@@ -167,7 +170,8 @@ export function defaults(): Preferences {
       music: { volume: 46, muted: false, device: devices.music[0] },
     },
     ratio: '16:9', fit: 'cover', transition: 'fade', duration: 300,
-    sprites: { auto: true, gaze: true, react: true, particles: true, bond: 68 },
+    voiceOrb: { mode: 'breath', react: true, speaker: false, sensitivity: 145, droplet: true },
+    speech: speechPreferences(),
     wave: { style: 'bars', gain: 170 },
     profile: { name: '主播', avatar: 1 },
     motion: true, running: true, mirror: false,

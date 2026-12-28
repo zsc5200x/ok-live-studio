@@ -185,7 +185,7 @@ export function useCapture(sceneId: string, sourceId: string | undefined, mediaI
       }
       commit(next)
       if (pickingWindow) notify(!withAudio ? '已捕获窗口，沿用当前收音' :
-        next.sound ? '已捕获窗口，声音律动已接入' : '已捕获窗口。' + noSound)
+        next.sound ? '已捕获窗口和共享音频' : '已捕获窗口。' + noSound)
       else notify(kind === 'mic' ? '已接入麦克风' : '已接入电脑声音')
     } catch (error) {
       if (request.current === ticket) notify(failure(kind, error))

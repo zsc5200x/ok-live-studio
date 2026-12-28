@@ -69,10 +69,10 @@ export function Confirm({ title, text, label, cancel, onConfirm }: {
     <Actions cancel={cancel} confirm={label} danger onConfirm={onConfirm} />
   </Modal>
 }
-export function Toggle({ label, checked, onChange, hint }: {
-  label: string; checked: boolean; onChange: (value: boolean) => void; hint?: string
+export function Toggle({ label, checked, onChange, hint, disabled }: {
+  label: string; checked: boolean; onChange: (value: boolean) => void; hint?: string; disabled?: boolean
 }) {
-  return <button type="button" className="toggle-row" role="switch" aria-label={label} aria-checked={checked}
+  return <button type="button" className="toggle-row" role="switch" aria-label={label} aria-checked={checked} disabled={disabled}
     onClick={() => onChange(!checked)}>
     <span>{label}{hint && <small>{hint}</small>}</span><span className="switch" aria-hidden="true" />
   </button>

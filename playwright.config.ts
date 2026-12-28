@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { defineConfig } from '@playwright/test'
 
 const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-const baseURL = process.env.STUDIO_URL ?? 'http://127.0.0.1:5173'
+const baseURL = process.env.STUDIO_URL ?? 'http://127.0.0.1:5193'
 export default defineConfig({
   testDir: './tests',
   timeout: 35_000,
@@ -18,7 +18,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: process.env.STUDIO_URL ? undefined : {
-    command: 'npm run dev -- --strictPort',
-    url: baseURL, reuseExistingServer: true,
+    command: 'npm run serve',
+    env: { STUDIO_PORT: '5193', TENCENTCLOUD_SECRET_ID: '', TENCENTCLOUD_SECRET_KEY: '', TENCENTCLOUD_TOKEN: '' },
+    url: baseURL + '/api/health', reuseExistingServer: false,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
   },
 })

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
+import { selectScene } from './helpers'
 
 type Choice = 'both' | 'silent' | 'cancel' | 'deny' | 'later' | 'audio'
 type Probe = {
@@ -32,12 +33,12 @@ async function installPicker(page: Page) {
       canvas.height = 360
       const ctx = canvas.getContext('2d')!
       const stream = choice === 'audio' ? new MediaStream() : canvas.captureStream(25)
-      probe.draw = color => {
+      if (choice !== 'audio') probe.draw = color => {
         ctx.fillStyle = color
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         ;(stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack)?.requestFrame()
       }
-      probe.draw('#de1332')
+      if (choice !== 'audio') probe.draw('#de1332')
       if (choice !== 'silent') {
         const ac = new AudioContext()
         const gain = probe.gain = ac.createGain()
@@ -61,6 +62,7 @@ async function installPicker(page: Page) {
       if (choice === 'later') await new Promise<void>(done => { probe.finish = done })
       return stream
     }
+    navigator.mediaDevices.enumerateDevices = async () => []
     navigator.mediaDevices.getUserMedia = async () => {
       probe.micCount++
       return makeStream('audio')
@@ -78,19 +80,13 @@ function previewColor(page: Page, selector = '.stage video.active') {
     return r > 160 && g < 70 ? 'red' : b > 160 && r < 70 ? 'blue' : 'other'
   })
 }
-function waveHeight(page: Page) {
-  return page.locator('.wave-canvas').evaluate((canvas: HTMLCanvasElement) => {
-    const { width, height } = canvas
-    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
-    let top = height, bottom = 0
-    for (let i = 3; i < pixels.length; i += 4) {
-      if (pixels[i] < 220) continue
-      const y = Math.floor(i / 4 / width)
-      top = Math.min(top, y)
-      bottom = Math.max(bottom, y)
-    }
-    return (bottom - top + 1) / height
-  })
+const orb = (page: Page) => page.locator('.voice-orb-canvas')
+const orbLevel = async (page: Page) => Number(await orb(page).getAttribute('data-level'))
+const wave = (page: Page) => page.locator('.wave-canvas')
+async function systemSound(page: Page, action: '接入系统音频' | '停止系统收音') {
+  await button(page, '语音球互动').dblclick()
+  await button(page, action).click()
+  await button(page, '完成').click()
 }
 
 test.beforeEach(async ({ page }) => { await installPicker(page) })
@@ -157,34 +153,37 @@ test('自定义桌面来源的更换和停止留在原卡片，翻页后仍能�
   await button(page, '取消').click()
 })
 
-test('一次选择同步实时窗口和电脑声，停止收音不影响窗口，停止捕获恢复素材', async ({ page }) => {
+test('窗口共享声音驱动语音球，真人麦粒子保持静止，停止收音不影响画面', async ({ page }) => {
   await page.setViewportSize({ width: 1725, height: 1223 })
   await page.goto('/')
-  await button(page, '游戏画面').click()
-  await expect.poll(() => waveHeight(page)).toBeLessThan(.12)
+  await selectScene(page, '游戏画面')
+  await expect.poll(() => orbLevel(page)).toBe(0)
   expect(await page.evaluate(() => [window.probe.micCount, window.probe.requests.length])).toEqual([0, 0])
   await button(page, '捕获窗口').click()
+  await expect(page.getByRole('status')).toHaveText('已捕获窗口和共享音频')
   await expect.poll(() => previewColor(page)).toBe('red')
   await expect(video(page)).toHaveCSS('object-fit', 'contain')
   expect(await video(page).evaluate((el: HTMLVideoElement) =>
     [el.muted, (el.srcObject as MediaStream).getAudioTracks().length])).toEqual([true, 0])
   await page.evaluate(() => window.probe.draw('#1244ef'))
   await expect.poll(() => previewColor(page)).toBe('blue')
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
   await expect(page.locator('.wave-card')).toHaveText('')
+  await expect(wave(page)).toHaveAttribute('data-level', '0')
+  await expect(button(page, '点击接入真人麦克风')).toBeVisible()
   expect(await page.evaluate(() => window.probe.requests)).toMatchObject([{
     audio: true, video: { displaySurface: 'window' }, systemAudio: 'include', selfBrowserSurface: 'exclude',
   }])
   await page.evaluate(() => { window.probe.gain!.gain.value = 0 })
-  await expect.poll(() => waveHeight(page)).toBeLessThan(.12)
+  await expect.poll(() => orbLevel(page)).toBe(0)
   await page.evaluate(() => { window.probe.gain!.gain.value = .5 })
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
   await page.locator('.preview').hover()
   await button(page, '填满画面').click()
   await expect(video(page)).toHaveCSS('object-fit', 'cover')
   await button(page, '水平镜像').click()
   await expect(video(page)).toHaveAttribute('data-mirror', 'true')
-  await button(page, '停止电脑收音').click()
+  await systemSound(page, '停止系统收音')
   expect(await tracks(page, 0)).toEqual(['audio-ended', 'video-live'])
   await expect.poll(() => previewColor(page)).toBe('blue')
   await button(page, '停止捕获').click()
@@ -194,26 +193,31 @@ test('一次选择同步实时窗口和电脑声，停止收音不影响窗口�
 
 test('声音单独接入时丢弃画面，跨场景保留收音，麦克风需要主动开启', async ({ page }) => {
   await page.goto('/')
-  await button(page, '点击接入电脑声音').click()
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await systemSound(page, '接入系统音频')
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
   expect(await tracks(page, 0)).toEqual(['audio-live', 'video-ended'])
   await expect(page.locator('.stage img.active')).toBeVisible()
   await choose(page, 'silent')
   await button(page, '捕获窗口').click()
   await expect.poll(() => previewColor(page)).toBe('red')
   expect(await page.evaluate(() => window.probe.requests[1].audio)).toBe(false)
-  await button(page, '虚拟主播').click()
+  await selectScene(page, '虚拟主播')
   expect(await tracks(page, 1)).toEqual(['video-ended'])
   expect(await tracks(page, 0)).toEqual(['audio-live', 'video-ended'])
   await button(page, '声波设置').click()
   expect(await page.evaluate(() => window.probe.micCount)).toBe(0)
-  await button(page, '开启麦克风收音').click()
+  await expect(wave(page)).toHaveAttribute('data-level', '0')
+  await page.getByRole('dialog').getByRole('button', { name: '开启麦克风收音' }).click()
   await button(page, '完成').click()
   expect(await page.evaluate(() => window.probe.micCount)).toBe(1)
-  expect(await tracks(page, 0)).toEqual(['audio-ended', 'video-ended'])
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await expect.poll(async () => Number(await wave(page).getAttribute('data-level'))).toBeGreaterThan(35)
+  await expect(orb(page)).toHaveAttribute('data-source', 'system')
+  expect(await tracks(page, 0)).toEqual(['audio-live', 'video-ended'])
   await button(page, '停止麦克风收音').click()
   expect(await tracks(page, 2)).toEqual(['audio-ended'])
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
+  await systemSound(page, '停止系统收音')
+  expect(await tracks(page, 0)).toEqual(['audio-ended', 'video-ended'])
 })
 
 test('共享无音轨时正常预览，取消更换与拒绝授权保留原画面，结束共享恢复场景', async ({ page }) => {
@@ -222,7 +226,7 @@ test('共享无音轨时正常预览，取消更换与拒绝授权保留原画�
   await button(page, '捕获窗口').click()
   await expect.poll(() => previewColor(page)).toBe('red')
   await expect(page.getByRole('status')).toContainText('勾选共享音频')
-  await button(page, '开启电脑收音').click()
+  await systemSound(page, '接入系统音频')
   expect(await tracks(page, 1)).toEqual(['video-ended'])
   expect(await page.evaluate(() => window.probe.micCount)).toBe(0)
   await page.evaluate(() => window.probe.draw('#1244ef'))
@@ -236,12 +240,12 @@ test('共享无音轨时正常预览，取消更换与拒绝授权保留原画�
   expect(await tracks(page, 2)).toEqual(['audio-ended'])
   await choose(page, 'both')
   await button(page, '更换窗口').click()
-  await expect(button(page, '停止电脑收音')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'window')
   expect(await tracks(page, 0)).toEqual(['video-ended'])
   await page.evaluate(() => window.probe.streams[3].getVideoTracks()[0].dispatchEvent(new Event('ended')))
   await expect(page.locator('.stage img.active')).toHaveAttribute('src', /anchor.webp/)
   expect(await tracks(page, 3)).toEqual(['audio-ended', 'video-ended'])
-  await expect(button(page, '开启电脑收音')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'idle')
 })
 
 test('切景使未完成的请求失效，暂停时不显示或录入窗口，结束直播释放资源', async ({ page }) => {
@@ -249,7 +253,7 @@ test('切景使未完成的请求失效，暂停时不显示或录入窗口，�
   await choose(page, 'later')
   await button(page, '捕获窗口').click()
   await expect(button(page, '捕获窗口')).toBeDisabled()
-  await button(page, '产品展示').click()
+  await selectScene(page, '产品展示')
   await page.evaluate(() => window.probe.finish!())
   await expect.poll(() => tracks(page, 0)).toEqual(['audio-ended', 'video-ended'])
   await expect(page.locator('.stage img.active')).toHaveAttribute('src', /product.webp/)
@@ -261,11 +265,11 @@ test('切景使未完成的请求失效，暂停时不显示或录入窗口，�
   await expect(video(page)).toBeHidden()
   await expect(page.locator('.stage [data-feed]')).toHaveCount(0)
   expect(await page.evaluate(() => window.probe.streams[1].getTracks().every(t => !t.enabled))).toBe(true)
-  await expect.poll(() => waveHeight(page)).toBeLessThan(.12)
+  await expect.poll(() => orbLevel(page)).toBe(0)
   await button(page, '继续直播').click()
   await page.evaluate(() => window.probe.draw('#1244ef'))
   await expect.poll(() => previewColor(page)).toBe('blue')
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
   await button(page, '结束直播').click()
   expect(await tracks(page, 1)).toEqual(['audio-ended', 'video-ended'])
   await expect(page.locator('.stage img.active')).toHaveAttribute('src', /product.webp/)
@@ -274,10 +278,10 @@ test('切景使未完成的请求失效，暂停时不显示或录入窗口，�
 test('在无共享能力的浏览器中明确提示，不会转而开启麦克风', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => { Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: undefined }) })
-  for (const name of ['捕获窗口', '点击接入电脑声音']) {
-    await button(page, name).click()
-    await expect(page.getByRole('status')).toContainText('桌面版 Chrome')
-  }
+  await button(page, '捕获窗口').click()
+  await expect(page.getByRole('status')).toContainText('桌面版 Chrome')
+  await systemSound(page, '接入系统音频')
+  await expect(page.getByRole('status')).toContainText('桌面版 Chrome')
   expect(await page.evaluate(() => window.probe.micCount)).toBe(0)
   await expect(page.locator('.stage img.active')).toBeVisible()
 })
@@ -288,15 +292,15 @@ test('无声窗口单独接入电脑声音，音频被停止时继续预览，�
   await button(page, '捕获窗口').click()
   await expect.poll(() => previewColor(page)).toBe('red')
   await choose(page, 'both')
-  await button(page, '开启电脑收音').click()
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await systemSound(page, '接入系统音频')
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
   expect(await tracks(page, 0)).toEqual(['video-live'])
   expect(await tracks(page, 1)).toEqual(['audio-live', 'video-ended'])
   await page.evaluate(() => window.probe.streams[1].getAudioTracks()[0].dispatchEvent(new Event('ended')))
-  await expect(button(page, '开启电脑收音')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'idle')
   await expect.poll(() => previewColor(page)).toBe('red')
   await button(page, '更换窗口').click()
-  await expect(button(page, '停止电脑收音')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'window')
   expect(await tracks(page, 0)).toEqual(['video-ended'])
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
   expect(await tracks(page, 1)).toEqual(['audio-ended', 'video-ended'])
@@ -344,7 +348,13 @@ test('单文件版断网可预览共享画面，录像回放包含实际捕获�
   await page.goto(pathToFileURL(resolve('交付', '智能直播工作台.html')).href)
   await button(page, '捕获窗口').click()
   await expect.poll(() => previewColor(page)).toBe('red')
-  await expect.poll(() => waveHeight(page)).toBeGreaterThan(.4)
+  await expect.poll(() => orbLevel(page)).toBeGreaterThan(35)
+  await expect(wave(page)).toHaveAttribute('data-level', '0')
+  await button(page, '点击接入真人麦克风').click()
+  await expect(page.locator('.visualizer')).toHaveAttribute('data-source', 'local')
+  await expect.poll(async () => Number(await wave(page).getAttribute('data-level'))).toBeGreaterThan(35)
+  await button(page, '停止麦克风收音').click()
+  expect(await tracks(page, 1)).toEqual(['audio-ended'])
   await button(page, '开始录制').click()
   await expect(page.locator('.preview-status')).toContainText('录制中')
   await page.waitForTimeout(850)
@@ -353,7 +363,15 @@ test('单文件版断网可预览共享画面，录像回放包含实际捕获�
   await page.waitForTimeout(1150)
   await button(page, '停止录制').click()
   await page.locator('.record-entry button').first().click()
+  // 回放会自动开始。分别检查片头和片尾，避免机器负载或自动播放进度影响取帧时机。
+  const player = page.locator('.playback')
+  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
+  await player.evaluate((video: HTMLVideoElement) => { video.pause(); video.currentTime = 0 })
   await expect.poll(() => previewColor(page, '.playback')).toBe('red')
+  await player.evaluate((video: HTMLVideoElement) => {
+    if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - .2)
+    return video.play()
+  })
   await expect.poll(() => previewColor(page, '.playback')).toBe('blue')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')

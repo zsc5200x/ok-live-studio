@@ -4,22 +4,28 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build && node scripts/standalone.mjs",
+    "start": "node scripts/studio.mjs start",
+    "open": "node scripts/studio.mjs open",
+    "stop": "node scripts/studio.mjs stop",
+    "restart": "node scripts/studio.mjs restart",
+    "status": "node scripts/studio.mjs status",
+    "logs": "node scripts/studio.mjs logs",
+    "serve": "node scripts/serve.mjs",
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "build": "npm run check && node scripts/build.mjs",
     "shots": "node scripts/shots.mjs",
-    "preview": "vite preview --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1 --strictPort",
     "pretest": "npm run build",
-    "test": "playwright test",
+    "test": "npm run test:startup && playwright test",
     "check": "tsc -b",
-    "assets": "node scripts/assets.mjs && npm run rig",
-    "rig": "node scripts/rig/compile.mjs",
-    "rig:profile": "node scripts/rig/profile.mjs",
-    "rig:film": "node scripts/rig/film.mjs"
+    "assets": "node scripts/assets.mjs",
+    "test:startup": "node --test tests/startup.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tencentcloud-sdk-nodejs-tts": "4.1.360"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.0",
@@ -30,5 +36,9 @@
     "sharp": "^0.34.5",
     "typescript": "~5.9.3",
     "vite": "^7.3.1"
+  },
+  "description": "OK Live Studio · 本机直播工作台",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
   }
 }

@@ -31,13 +31,16 @@ function WindowFeed({ track, fit }: { track: MediaStreamTrack; fit: 'contain' | 
 function Feed({ item, last, paused, onBlock, sound }: {
   item: AccessibleMedia; last?: boolean; paused: boolean; onBlock: () => void; sound: boolean
 }) {
-  const { prefs, notify } = useStudio()
+  const { prefs, notify, playback } = useStudio()
   const video = useRef<HTMLVideoElement>(null)
   const { master, music } = prefs.channels
   const routeToMusic = music.device === '视频原声'
   const volume = master.volume / 100 * (routeToMusic ? music.volume / 100 : 1)
   const silent = !sound || !!last || master.muted || (routeToMusic && music.muted) ||
     (master.device === '仅背景音乐' && !routeToMusic)
+  useEffect(() => {
+    if (video.current) return playback.watch(video.current)
+  }, [item.id, playback.watch])
   useEffect(() => {
     const elem = video.current
     if (!elem) return

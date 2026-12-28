@@ -9,3 +9,6 @@ playwright-report/
 .DS_Store
 .env*
 !.env.example
+
+# 本机服务的进程通信、日志与构建清单
+.studio/

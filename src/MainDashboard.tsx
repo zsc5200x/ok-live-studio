@@ -3,8 +3,8 @@ import StudioHeader from './components/StudioHeader'
 import StudioFooter from './components/StudioFooter'
 import StreamInfoPanel from './components/StreamInfoPanel'
 import LivePreview from './components/LivePreview'
-import SpritePanel from './components/SpritePanel'
-import SceneManager from './components/SceneManager'
+import VoiceOrbPanel from './components/VoiceOrbPanel'
+import CommentPanel from './components/CommentPanel'
 import SourceManager from './components/SourceManager'
 import AudioMixer from './components/AudioMixer'
 import StreamControls, { SceneTransitions } from './components/StreamControls'
@@ -19,9 +19,9 @@ export default function MainDashboard() {
       <main id="top" tabIndex={-1}>
         <StreamInfoPanel />
         <LivePreview />
-        <SpritePanel />
+        <VoiceOrbPanel />
         <div className="lower-workspace">
-          <SceneManager />
+          <CommentPanel />
           <SourceManager key={scene.id} />
           <AudioMixer />
           <div className="module data-column">

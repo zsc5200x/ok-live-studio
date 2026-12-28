@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { expectBond, openFromBrand, openFromControls } from './helpers'
+import { openFromBrand, openFromControls, openScenes, openVoiceOrbSettings, selectScene } from './helpers'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const modal = (page: Page) => page.locator('dialog[open]').last()
@@ -90,13 +90,16 @@ test('修改直播资料与取消回滚，刷新恢复', async ({ page }) => {
 })
 
 test('切换五个场景、拖动排序、添加封面、重命名、复制和确认删除', async ({ page }) => {
+  await openScenes(page)
   for (const [name,id] of [['游戏画面','racing'], ['虚拟主播','studio'],['产品展示','product'],['备用场景','standby'],['主直播间','anchor']]) {
     await button(page, name).click()
     await expect(feed(page)).toHaveAttribute('src','./media/' + id + '.webp')
+    await openScenes(page)
     await expect(button(page, name)).toHaveAttribute('aria-pressed','true')
   }
-  await button(page,'游戏画面').dragTo(button(page,'产品展示'))
-  await expect(page.locator('.scene-tile').first()).toHaveAttribute('aria-label','虚拟主播')
+  const rows = page.locator('.scene-list > div')
+  await rows.filter({hasText:'游戏画面'}).dragTo(rows.filter({hasText:'产品展示'}))
+  await expect(rows.first().locator('.scene-list-title')).toHaveAttribute('aria-label','虚拟主播')
   await button(page,'添加场景').click()
   await modal(page).getByPlaceholder('输入场景名称').fill('测试场景')
   await action(page,'主播远景').click()
@@ -106,21 +109,19 @@ test('切换五个场景、拖动排序、添加封面、重命名、复制和�
   await expect(feed(page)).toHaveAttribute('src',/booth.webp/)
   await expect(button(page,'测试场景').locator('img')).toHaveAttribute('src',/^blob:/)
   await page.reload()
+  await openScenes(page)
   await expect(button(page,'测试场景').locator('img')).toHaveAttribute('src',/^blob:/)
-  await button(page,'测试场景').click({ button: 'right' })
-  await button(page,'编辑场景').click()
+  await button(page,'编辑测试场景').click()
   await modal(page).locator('input:not([type=file])').first().fill('候场区')
   await action(page,'保存修改').click()
-  await button(page,'候场区').click({ button: 'right' })
-  await button(page,'复制场景').click()
+  await button(page,'复制候场区').click()
   await expect(button(page,'候场区 副本')).toHaveAttribute('aria-pressed','true')
-  await button(page,'删除当前场景').click()
+  await button(page,'删除候场区 副本').click()
   await action(page,'取消').click()
   await expect(button(page,'候场区 副本')).toBeVisible()
-  await button(page,'删除当前场景').click()
+  await button(page,'删除候场区 副本').click()
   await action(page,'确认删除').click()
   await expect(button(page,'候场区 副本')).toHaveCount(0)
-  await button(page,'全部场景').click()
   await action(page,'上移候场区').click()
   await action(page,'完成').click()
   expect((await saved(page)).scenes[4].name).toBe('候场区')
@@ -143,9 +144,9 @@ test('素材显隐、停用、锁定、编辑、添加及单场景隔离', async
   await action(page,'主播远景').click()
   await action(page,'保存修改').click()
   await expect(feed(page)).toHaveAttribute('src',/booth.webp/)
-  await button(page,'产品展示').click()
+  await selectScene(page,'产品展示')
   await expect(button(page,'编辑摄像头')).toBeVisible()
-  await button(page,'主直播间').click()
+  await selectScene(page,'主直播间')
   await expect(button(page,'编辑正面机位')).toBeVisible()
   await button(page,'添加素材来源').click()
   await action(page,'浏览器画面').click()
@@ -201,7 +202,7 @@ test('暂停、继续和结束直播，独立动态计时与实时声音起伏�
   await expect(status).toContainText('00:00:00')
   await button(page,'结束直播').click()
 
-  // 注入合成电脑音频流，验证声音律动接收到声音后实时起伏，静音后平稳回落
+  // 仅替换麦克风授权入口，用真实音频分析验证粒子起伏和静音回落
   await page.evaluate(() => {
     const ctx = new AudioContext()
     const osc = ctx.createOscillator()
@@ -213,67 +214,62 @@ test('暂停、继续和结束直播，独立动态计时与实时声音起伏�
     gain.connect(dest)
     osc.start()
     ;(window as unknown as { __testGain: GainNode }).__testGain = gain
-    navigator.mediaDevices.getDisplayMedia = async () => dest.stream
+    navigator.mediaDevices.enumerateDevices = async () => []
+    navigator.mediaDevices.getUserMedia = async () => dest.stream
   })
   const card = page.locator('.wave-card')
   await expect(card).toHaveText('')
   await expect(card).not.toHaveAttribute('title')
-  // 直接量取画布上不透明的频谱和峰值点所占的高度，排除半透明的倒影。
+  // 量取粒子波面的垂直跨度，同时排除周围的微光和散点。
   const waveHeight = () => page.locator('.wave-canvas').evaluate((canvas: HTMLCanvasElement) => {
     const { width, height } = canvas
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
     let top = height, bottom = 0
     for (let i = 3; i < pixels.length; i += 4) {
-      if (pixels[i] < 220) continue
+      if (pixels[i] < 160) continue
       const y = Math.floor(i / 4 / width)
       top = Math.min(top, y)
       bottom = Math.max(bottom, y)
     }
     return (bottom - top + 1) / height
   })
-  await button(page, '开启电脑收音').click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const baseline = await waveHeight()
+  expect(baseline).toBeGreaterThan(.1)
+  await button(page, '开启麦克风收音').click()
   await expect(card).toHaveAccessibleName('切换声波样式')
   await expect(card).toHaveText('')
-  await expect.poll(waveHeight).toBeGreaterThan(.4)
+  await expect.poll(waveHeight).toBeGreaterThan(baseline + .14)
   await page.evaluate(() => {
     ;(window as unknown as { __testGain: GainNode }).__testGain.gain.value = 0
   })
-  await expect.poll(waveHeight).toBeLessThan(.12)
+  await expect.poll(waveHeight).toBeCloseTo(baseline, 2)
   await button(page, '切换声波样式').click()
-  await button(page, '停止电脑收音').click()
-  await expect(card).toHaveAccessibleName('点击接入电脑声音')
+  await button(page, '停止麦克风收音').click()
+  await expect(card).toHaveAccessibleName('点击接入真人麦克风')
   await expect(card).toHaveText('')
 })
 
-test('双猫精灵点击、连击、道具互动、状态联动与默契重置', async ({ page }) => {
-  const stage = page.locator('.pet-stage')
-  await expect(stage).toHaveAttribute('data-state','ready')
-  await expect(page.locator('.cat-figure').first()).toBeHidden()
-  await expectBond(page, 68)
-  await button(page, '与生菜🥬互动').click()
-  await expect(stage).toHaveAttribute('data-intent','touch')
-  await expectBond(page, 70)
-  await button(page, '与生菜🥬互动').click()
-  await button(page, '与生菜🥬互动').click()
-  await expect(stage).toHaveAttribute('data-intent','combo')
-  await button(page, '与白菜互动').click()
-  await expect(button(page, '与白菜互动')).toHaveAttribute('aria-pressed','true')
-  await button(page, '抚摸精灵').click()
-  await button(page, '投喂星糖').click()
-  await expect(stage).toHaveAttribute('data-intent','feed')
-  await button(page, '魔法逗猫').click()
-  await expect(stage).toHaveAttribute('data-intent','play')
-  await button(page, '双猫共鸣').click()
-  await expect(stage).toHaveAttribute('data-intent','resonate')
-  await expect(page.locator('.sprite-heading, .sprite-speech')).toHaveCount(0)
-  await button(page, '精灵设置').click()
-  await modal(page).getByRole('switch', { name: '星光粒子特效' }).click()
+test('三维语音球点击绽放、拖拽旋转与设置切换', async ({ page }) => {
+  const canvas = page.locator('.voice-orb-canvas')
+  await expect(canvas).toHaveAttribute('data-state','ready')
+  await expect(canvas).toHaveAttribute('data-mode','breath')
+  await expect(page.locator('.voice-orb-panel')).toHaveText('')
+  await button(page, '语音球互动').click()
+  await expect(canvas).toHaveAttribute('data-pulse','1')
+  const box = (await button(page, '语音球互动').boundingBox())!
+  await page.mouse.move(box.x + box.width * .35, box.y + box.height * .5)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * .68, box.y + box.height * .45, { steps: 6 })
+  await page.mouse.up()
+  await expect(canvas).toHaveAttribute('data-pulse','1')
+  await openVoiceOrbSettings(page)
+  await action(page, '静默鹅卵石').click()
+  await modal(page).getByRole('switch', { name: '悬浮亮红液滴' }).click()
+  await action(page, '重置视角').click()
   await action(page, '完成').click()
-  await expect(page.locator('.stardust-layer')).toHaveCount(0)
-  await button(page, '精灵设置').click()
-  await action(page, '重置默契值').click()
-  await action(page, '确认重置').click()
-  await expectBond(page, 68)
+  await expect(canvas).toHaveAttribute('data-mode','standby')
+  expect((await saved(page)).voiceOrb.droplet).toBe(false)
 })
 
 test('三个旋钮实际拖动，静音与音频设置持久化', async ({ page }) => {
@@ -292,12 +288,18 @@ test('三个旋钮实际拖动，静音与音频设置持久化', async ({ page 
     await expect(button(page, name + '取消静音')).toHaveAttribute('aria-pressed','true')
   }
   await button(page,'音频来源设置').click()
-  await modal(page).getByRole('combobox',{name:'麦克风来源'}).selectOption('嘉宾麦克风')
+  await modal(page).getByRole('combobox',{name:'背景音乐来源'}).selectOption('视频原声')
+  await action(page,'设备与转发').click()
+  await expect(modal(page)).toHaveAccessibleName('麦克风配置')
+  await expect(modal(page).getByRole('switch',{name:'真人麦克风'})).not.toBeChecked()
   await action(page,'完成').click()
   await page.reload()
   for (const name of ['主输出','麦克风','背景音乐']) {
     await expect(button(page, name + '取消静音')).toBeVisible()
     await expect(page.getByRole('slider',{name:name + '音量'})).toHaveAttribute('aria-valuenow','10')
   }
-  expect((await saved(page)).channels.mic.device).toBe('嘉宾麦克风')
+  expect((await saved(page)).channels.music.device).toBe('视频原声')
+  await button(page,'麦克风配置').click()
+  await expect(modal(page).getByRole('switch',{name:'真人麦克风'})).not.toBeChecked()
+  await expect(modal(page).getByRole('switch',{name:'转发评论朗读'})).not.toBeChecked()
 })

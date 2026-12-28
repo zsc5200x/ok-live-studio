@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpenText, FolderOpen, ScanEye, SquarePen } from 'lucide-react'
+import { BookOpenText, Mic, FolderOpen, MessageCircle, ScanEye, SquarePen } from 'lucide-react'
 import { useStudio } from '../core/studio'
 import { ratios, type Ratio } from '../core/model'
 import { Actions, Avatar, IconButton, Modal, Select, Toggle } from './ui'
@@ -30,7 +30,7 @@ function Profile() {
 function Preferences() {
   const { prefs, patch, close, open } = useStudio()
   return <Modal title="工作台设置" onClose={close}>
-    <p className="muted">当前为本地演示。所有设置自动保存在此浏览器中。</p>
+    <p className="muted">工作台在本机运行，常用设置保存在当前浏览器中。</p>
     <div className="settings-row">预览比例<Select label="选择预览比例" choices={Object.keys(ratios)} value={prefs.ratio}
       onChange={v => patch({ ratio: v as Ratio })} /></div>
     <div className="settings-row">画面适配<Select label="画面适配" choices={['填满画面', '完整显示']}
@@ -39,7 +39,7 @@ function Preferences() {
     <Toggle label="水平镜像" checked={prefs.mirror} onChange={mirror => patch({ mirror })} />
     <Toggle label="界面动效" checked={prefs.motion} onChange={motion => patch({ motion })} />
     <div className="actions">
-      <button className="btn subtle" onClick={() => open('sprites')}>精灵设置</button>
+      <button className="btn subtle" onClick={() => open('voiceOrb')}>语音球设置</button>
       <button className="btn subtle" onClick={() => open('mixer')}>混音设置</button>
       <button className="btn primary" onClick={close}>完成</button>
     </div>
@@ -84,9 +84,11 @@ export default function StudioHeader() {
     {dialog === 'account' && <Profile />}
     {(dialog === 'library' || dialog === 'recordings') && <MediaLibrary key={dialog} />}
     {dialog === 'about' && <Modal title="智能直播工作台" onClose={close}>
-      <p className="muted">这里可以实时预览窗口和分析声音。开始直播只会启动本机计时，不会对外推流。系统监测和混音器电平为模拟数据。</p>
-      <div className="help-row"><ScanEye /><span>在“素材来源”里点“捕获窗口”选择共享画面。勾选共享音频即可同步声音律动，也可单独点“开启收音”。</span></div>
-      <div className="help-row"><FolderOpen /><span>上传图片或视频，替换当前场景的画面。</span></div>
+      <p className="muted">这里可以实时预览窗口和分析声音。开始直播只会启动本机计时，不会对外推流。系统监测使用模拟数据。</p>
+      <div className="help-row"><ScanEye /><span>在“素材来源”里点“捕获窗口”选择共享画面和音频。双击语音球可以切换声音来源。</span></div>
+      <div className="help-row"><Mic /><span>下方粒子跟随混音器里的真人麦克风。也可点“开启收音”单独查看人声律动，不会开启直播转发。</span></div>
+      <div className="help-row"><MessageCircle /><span>点击“直播评论”旁的设置图标，粘贴抖音直播间链接即可接收评论。模拟模式下发送的内容仅在当前页面显示。</span></div>
+      <div className="help-row"><FolderOpen /><span>上传图片或视频可替换当前画面。在“场景切换设置”里打开“全部场景”可编辑和排序。</span></div>
       <div className="help-row"><ScanEye /><span>双击预览进入全屏，将鼠标移至画面上可调整比例。</span></div>
       <div className="help-row"><SquarePen /><span>点应用图标切换服务卡，点卡片、顶部或底部的文字即可编辑。在“直播控制”里点“批量编辑”可修改直播资料。</span></div>
       <div className="help-row"><BookOpenText /><span>录制后可在本地录像中回看和下载无声视频。</span></div>

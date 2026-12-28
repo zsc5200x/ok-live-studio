@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 export async function openFromBrand(page: Page, label: string) {
   await page.getByRole('button', { name: '关于智能直播工作台', exact: true }).click()
@@ -14,8 +14,17 @@ export async function openRecordings(page: Page) {
   await openFromControls(page, '查看录像')
 }
 
-export async function expectBond(page: Page, value: number) {
-  await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('ok-live-studio.preferences.v1') ?? '{}').sprites?.bond
-  )).toBe(value)
+export async function openVoiceOrbSettings(page: Page) {
+  await openFromBrand(page, '工作台设置')
+  await page.getByRole('dialog', { name: '工作台设置' }).getByRole('button', { name: '语音球设置', exact: true }).click()
+}
+
+export async function openScenes(page: Page) {
+  await page.getByRole('button', { name: '场景切换设置', exact: true }).click()
+  await page.getByRole('dialog', { name: '场景切换' }).getByRole('button', { name: '全部场景' }).click()
+}
+
+export async function selectScene(page: Page, name: string) {
+  await openScenes(page)
+  await page.getByRole('dialog', { name: '全部场景' }).getByRole('button', { name, exact: true }).click()
 }

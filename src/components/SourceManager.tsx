@@ -3,6 +3,7 @@ import { Aperture, ChevronLeft, ChevronRight, Clapperboard, Eye, EyeOff, Globe2,
 import { kinds, newSource, updateSource, type Kind, type Source } from '../core/model'
 import { useStudio } from '../core/studio'
 import { Actions, Confirm, Heading, IconButton, MediaPicker, Modal, Toggle } from './ui'
+import SpeechTile from './SpeechTile'
 
 const glyph = { camera: Aperture, video: Clapperboard, desktop: Monitor, image: Image, browser: Globe2, background: Layers3 }
 const tips: Record<Kind, string> = {
@@ -14,15 +15,15 @@ const tips: Record<Kind, string> = {
   background: '选择图片或视频作为场景背景。',
 }
 
-function Editor({ initial, cancel, remove, selectPage }: {
-  initial?: Source; cancel: () => void; remove: (s: Source) => void; selectPage: (p: number) => void
+function Editor({ initial, cancel, remove, onAdded }: {
+  initial?: Source; cancel: () => void; remove: (s: Source) => void; onAdded: () => void
 }) {
   const { updateScene, scene, notify } = useStudio()
   const [form, setForm] = useState(initial ?? (() => newSource('image')))
   const patch = (partial: Partial<Source>) => setForm(old => ({ ...old, ...partial }))
   function submit() {
     updateScene(updateSource(scene, { ...form, name: form.name.trim() }, form.visible && form.enabled))
-    if (!initial) selectPage(Math.floor(scene.sources.length/6))
+    if (!initial) onAdded()
     cancel()
     notify(initial ? '素材来源已更新' : '已添加素材来源')
   }
@@ -61,7 +62,13 @@ export default function SourceManager() {
   const [windowSource, setWindowSource] = useState<string>()
   const picking = capture.pending === 'window'
   const captureId = capture.video || picking ? windowSource : undefined
-  const numPages = Math.ceil(scene.sources.length / 6)
+  // 默认底图仍参与画面合成。自定义背景和追加的素材保留各自的编辑入口。
+  const backdrop = scene.sources.slice(0, 6).find(item => item.kind === 'background' &&
+    item.name === kinds.background && !item.locked && item.enabled && item.visible &&
+    (item.media === 'dusk' || item.media === 'standby'))
+  const cards: (Source | 'speech')[] = scene.sources.filter(item => item !== backdrop)
+  cards.splice(5, 0, 'speech')
+  const numPages = Math.ceil(cards.length / 6)
   const current = Math.max(0, Math.min(page, numPages - 1))
   function pickWindow(item: Source) {
     if (item.locked) { notify('请先解锁' + item.name); return }
@@ -99,7 +106,8 @@ export default function SourceManager() {
     </Heading>
     <div className="source-grid">
       {!scene.sources.length && <button className="empty-source" onClick={() => edit('new')}><Plus />添加素材来源</button>}
-      {scene.sources.slice(current*6,current*6+6).map(item => {
+      {cards.slice(current*6,current*6+6).map(item => {
+        if (item === 'speech') return <SpeechTile key="speech" />
         const Icon = glyph[item.kind]
         const canCapture = item.kind === 'desktop' && (!captureId || captureId === item.id)
         const sharing = !!capture.video && item.id === captureId
@@ -140,7 +148,8 @@ export default function SourceManager() {
         </div>
       })}
     </div>
-    {editing && <Editor initial={editing === 'new' ? undefined : editing} cancel={() => edit(undefined)} remove={remove} selectPage={setPage} />}
+    {editing && <Editor initial={editing === 'new' ? undefined : editing} cancel={() => edit(undefined)} remove={remove}
+      onAdded={() => setPage(Math.floor(cards.length / 6))} />}
     {removing && <Confirm title="删除素材来源" label="确认删除"
       text={'将从「' + scene.name + '」移除「' + removing.name + '」，本地素材文件会保留。'}
       cancel={() => remove(undefined)} onConfirm={() => drop(removing)} />}

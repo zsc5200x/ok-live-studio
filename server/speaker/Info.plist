@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>local.ok-live-studio.speaker</string>
+  <key>CFBundleName</key>
+  <string>直播工作台语音球</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>仅在本机检测内置扬声器的音量和频段，让语音球跟随声音变化。不录音、不上传。</string>
+</dict>
+</plist>

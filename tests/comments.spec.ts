@@ -1,0 +1,205 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openFromBrand, selectScene } from './helpers'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const log = (page: Page) => page.getByRole('log', { name: '评论列表' })
+const rows = (page: Page) => log(page).locator('.comment-row')
+const atBottom = (page: Page) => log(page).evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop < 2)
+
+async function startWithClock(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date('2026-01-01T11:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-01-01T11:01:00Z'))
+  await page.goto('/')
+  await expect(rows(page)).toHaveCount(9)
+  await expect.poll(() => atBottom(page)).toBe(true)
+}
+
+test('左下角显示本地模拟评论，切换应用更新话题且保留历史', async ({ page }) => {
+  await startWithClock(page)
+  await expect(page.getByRole('region', { name: '场景管理' })).toHaveCount(0)
+  await expect(page.locator('.lower-workspace > :first-child h2')).toHaveText('直播评论')
+  await expect(page.locator('.comment-mode')).toHaveText('模拟')
+  const avatars = log(page).locator('.avatar')
+  await expect(avatars).toHaveCount(9)
+  const positions = await avatars.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundPosition))
+  expect(positions).not.toContain('50% 0%')
+  expect(new Set(positions.slice(-6)).size).toBe(6)
+  const initial = await rows(page).allTextContents()
+  await page.clock.fastForward(4999)
+  await expect(rows(page)).toHaveCount(9)
+  await button(page, 'UU远程').click()
+  await page.clock.fastForward(1)
+  await expect(rows(page)).toHaveCount(10)
+  for (const [app, topic] of [['UU远程','平板也能连吗'], ['Claude','对比两版文案'], ['Gemini','图片翻译'], ['ChatGPT','一直重连']]) {
+    if (app !== 'UU远程') {
+      await button(page, app).click()
+      await page.clock.fastForward(5000)
+    }
+    await page.clock.fastForward(5000)
+    await expect(rows(page).last()).toContainText(topic)
+    await expect.poll(() => atBottom(page)).toBe(true)
+  }
+  expect((await rows(page).allTextContents()).slice(0, initial.length)).toEqual(initial)
+})
+
+test('独立暂停、全局关闭更新和暂停直播都能暂停评论，恢复后只更新一次', async ({ page }) => {
+  await startWithClock(page)
+  const tick = async (total: number) => {
+    await page.clock.fastForward(5000)
+    await expect(rows(page)).toHaveCount(total)
+  }
+  await button(page, '暂停模拟评论').click()
+  await expect(page.locator('.comment-mode')).toHaveText('模拟已暂停')
+  await tick(9)
+  await button(page, '继续模拟评论').click()
+  await tick(10)
+  await button(page, '开始直播').click()
+  await button(page, '暂停直播').click()
+  await expect(button(page, '直播暂停中')).toBeDisabled()
+  await tick(10)
+  await button(page, '继续直播').click()
+  await tick(11)
+  await button(page, '结束直播').click()
+  const toggle = async () => {
+    await openFromBrand(page, '工作台设置')
+    await page.getByRole('switch', { name: '自动更新模拟数据' }).click()
+    await button(page, '完成').click()
+  }
+  await toggle()
+  await expect(button(page, '已关闭自动更新模拟数据')).toBeDisabled()
+  await tick(11)
+  await toggle()
+  await tick(12)
+})
+
+test('翻看历史时原位累计未读，点击提示或主动发送后回到最新', async ({ page }) => {
+  await startWithClock(page)
+  await log(page).hover()
+  await page.mouse.wheel(0, -65)
+  await expect.poll(() => atBottom(page)).toBe(false)
+  await page.clock.fastForward(5000)
+  await expect(button(page, '1 条新评论')).toBeVisible()
+  await log(page).press('End')
+  await expect(page.locator('.new-comments')).toHaveCount(0)
+  await expect.poll(() => atBottom(page)).toBe(true)
+  await log(page).press('Home')
+  await expect.poll(() => log(page).evaluate(el => el.scrollTop)).toBe(0)
+  const first = await rows(page).first().boundingBox()
+  for (let i = 1; i <= 3; i++) {
+    await page.clock.fastForward(5000)
+    await expect(button(page, i + ' 条新评论')).toBeVisible()
+    expect(await rows(page).first().boundingBox()).toEqual(first)
+  }
+  await button(page, '暂停模拟评论').click()
+  for (const [width, height] of [[1816,1223], [1001,720], [320,700]]) {
+    await page.setViewportSize({ width, height })
+    const fits = await page.locator('.comments').evaluate(panel => {
+      const rect = (selector: string) => panel.querySelector(selector)!.getBoundingClientRect()
+      const jump = rect('.new-comments')
+      return jump.left >= rect('h2').right && jump.right <= rect('.comment-mode').left &&
+        jump.bottom <= rect('.comment-log').top && panel.scrollWidth <= panel.clientWidth + 5
+    })
+    expect(fits, '未读提示不能遮挡评论或标题').toBe(true)
+  }
+  await button(page, '继续模拟评论').click()
+  await button(page, '3 条新评论').click()
+  await expect(log(page)).toBeFocused()
+  await expect(page.locator('.new-comments')).toHaveCount(0)
+  await expect.poll(() => atBottom(page)).toBe(true)
+  await log(page).press('Home')
+  await expect.poll(() => atBottom(page)).toBe(false)
+  await page.clock.fastForward(5000)
+  await expect(button(page, '1 条新评论')).toBeVisible()
+  await page.getByLabel('输入评论').fill('大家好')
+  await page.getByLabel('输入评论').press('Enter')
+  await expect(rows(page).last()).toContainText('大家好')
+  await expect(page.locator('.new-comments')).toHaveCount(0)
+  await expect.poll(() => atBottom(page)).toBe(true)
+})
+
+test('输入法确认候选时不发送，主播评论只在当前页显示，切景时保留', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await button(page, '暂停模拟评论').click()
+  await openFromBrand(page, '主播资料')
+  await page.getByLabel('主播昵称').fill('星星老师')
+  await button(page, '头像 5').click()
+  await button(page, '保存资料').click()
+  const input = page.getByLabel('输入评论')
+  const submit = button(page, '发送评论')
+  const own = log(page).locator('[data-own="true"]')
+  const requests: string[] = []
+  page.on('request', request => {
+    if (request.method() !== 'GET' || new URL(request.url()).origin !== new URL(page.url()).origin) requests.push(request.url())
+  })
+  await expect(submit).toBeDisabled()
+  await input.fill('   ')
+  await expect(submit).toBeDisabled()
+  await input.press('Enter')
+  await input.fill('欢迎大家')
+  await input.dispatchEvent('compositionstart')
+  await input.press('Enter')
+  await expect(own).toHaveCount(0)
+  await expect(input).toHaveValue('欢迎大家')
+  await input.dispatchEvent('compositionend')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(own).toHaveCount(1)
+  await expect(own.locator('.comment-name')).toHaveText('星星老师')
+  await expect(own.locator('small')).toHaveText('主播')
+  await expect(own.locator('.avatar')).toHaveCSS('background-position', '50% 50%')
+  await input.fill('  <b>本地文字</b>  ')
+  await submit.click()
+  await expect(own.last().locator('.comment-text')).toHaveText('<b>本地文字</b>')
+  await expect(own.locator('.comment-text b')).toHaveCount(0)
+  expect(requests).toEqual([])
+  await input.fill('草稿')
+  await selectScene(page, '游戏画面')
+  await expect(input).toHaveValue('草稿')
+  await expect(own).toHaveCount(2)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/本地文字|欢迎大家|草稿/)
+  await page.reload()
+  await expect(log(page)).toBeVisible()
+  await expect(own).toHaveCount(0)
+  await expect(input).toHaveValue('')
+})
+
+test('连续更新只保留最近 120 条评论，列表到达上限后仍能滚动和提示', async ({ page }) => {
+  await startWithClock(page)
+  const first = await rows(page).first().textContent()
+  for (let i = 0; i < 112; i++) await page.clock.fastForward(5000)
+  await expect(rows(page)).toHaveCount(120)
+  await expect.poll(() => atBottom(page)).toBe(true)
+  expect(await rows(page).first().textContent()).not.toEqual(first)
+  const previous = await rows(page).last().textContent()
+  await log(page).press('Home')
+  await expect.poll(() => log(page).evaluate(el => el.scrollTop)).toBe(0)
+  await page.clock.fastForward(5000)
+  await expect(button(page, '1 条新评论')).toBeVisible()
+  await expect(rows(page)).toHaveCount(120)
+  expect(await rows(page).last().textContent()).not.toEqual(previous)
+  await button(page, '1 条新评论').click()
+  await expect.poll(() => atBottom(page)).toBe(true)
+})
+
+test('触屏发送长评论时自动换行，调整屏幕大小后仍可读到最新', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 700 } })
+  try {
+    await page.goto('/')
+    await button(page, '暂停模拟评论').tap()
+    const input = page.getByLabel('输入评论')
+    await input.tap()
+    await input.fill('长评论'.repeat(50))
+    await expect(input).toHaveValue('长评论'.repeat(40))
+    await button(page, '发送评论').tap()
+    await expect(rows(page).last().locator('.comment-text')).toHaveText('长评论'.repeat(40))
+    for (const [width, height] of [[320,700], [768,1024], [1024,768], [1816,1223]]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(() => atBottom(page)).toBe(true)
+      expect(await log(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    }
+  } finally {
+    await page.close()
+  }
+})

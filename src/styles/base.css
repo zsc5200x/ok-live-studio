@@ -108,7 +108,7 @@ i { font-style: normal; }
   border-radius: 35%; margin-left: -2px;
 }
 .brand.icon-button:hover:not(:disabled) { background: transparent; }
-/* 让图标与双猫各自合成。静态轮廓和柔光以双倍尺寸绘制，避免逐帧重绘滤镜。 */
+/* 品牌标志分层合成。静态轮廓和柔光以双倍尺寸绘制，避免逐帧重绘滤镜。 */
 .brand-mark { display: block; position: relative; width: 100%; aspect-ratio: 744/708; pointer-events: none; }
 .brand-float, .brand-spark { position: absolute; inset: 0; }
 .brand .brand-mark svg {
@@ -184,13 +184,12 @@ main { min-height: 0; grid-template-rows: calc(var(--u) * 30.403125) var(--gap) 
 main > section, .lower-workspace > *, .module > * { min-width: 0; min-height: 0; }
 .stream-info { grid-column: 1; }
 .preview { grid-column: 3; }
-.sprite-panel { grid-column: 5; }
+.voice-orb-panel { grid-column: 5; }
 .lower-workspace {
   grid-area: 3 / 1 / 4 / 6;
   display: grid; grid-template-columns: minmax(0,17.75fr) 1.6fr minmax(0,16.48fr) 1.52fr minmax(0,16.56fr) 1.54fr minmax(0,16.6fr) 1.77fr minmax(0,20.26fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.scenes { grid-column: 1; }
 .sources { grid-column: 3; }
 .mixer { grid-column: 5; }
 .data-column { grid-column: 7; }

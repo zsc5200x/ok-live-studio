@@ -1,0 +1,25 @@
+version = 1
+name = "OK Live Studio"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "启动工作台"
+icon = "run"
+command = "npm run open"
+
+[[actions]]
+name = "查看运行状态"
+icon = "tool"
+command = "npm run status"
+
+[[actions]]
+name = "重启工作台"
+icon = "run"
+command = "npm restart"
+
+[[actions]]
+name = "停止工作台"
+icon = "tool"
+command = "npm stop"

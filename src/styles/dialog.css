@@ -103,6 +103,8 @@ dialog input[type=range] { accent-color: #b580ff; flex: 1; }
 .toggle-row[aria-checked=true] .switch { background: #995ce4; }
 .toggle-row[aria-checked=true] .switch::before { transform: translateX(16px); }
 .settings-row .select { min-width: 128px; max-width: 65%; }
+.settings-row.scene-choice { gap: 8px; }
+.scene-choice .select { flex: 1; min-width: 0; }
 .settings-row.metric span { display: inline-flex; gap: 12px; align-items: center; }
 .help-row { justify-content: flex-start; color: #ddd9eb; font-size: 13px; }
 .help-row svg { color: #c79fff; }
@@ -134,7 +136,7 @@ dialog input[type=range] { accent-color: #b580ff; flex: 1; }
 .video-mark { position: absolute; bottom: 7px; left: 7px; filter: drop-shadow(0 0 5px #000); }
 .asset-choice:focus-visible { outline-offset: -3px; }
 .cover-editor, .scene-list > div, .scene-list-title { display: flex; gap: 9px; align-items: center; }
-.scene-tile .avatar, .cover .avatar, .cover-options .avatar, .cover-options button { border-radius: 6px; }
+.cover .avatar, .cover-options .avatar, .cover-options button { border-radius: 6px; }
 .cover { width: 65px; aspect-ratio: 1; border-radius: 8px; background: var(--tile); overflow: hidden; flex-shrink: 0; }
 .scene-list .cover { width: 70px; aspect-ratio: 16/10; }
 .scene-list > div { background: #ffffff05; margin-top: 5px; border-radius: 9px; padding: 8px; gap: 6px; }
@@ -147,6 +149,10 @@ dialog input[type=range] { accent-color: #b580ff; flex: 1; }
 .audio-files { display: grid; gap: 7px; }
 .wave-source-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .wave-source-picker .btn[aria-pressed=true] { border-color: #c597ff88; background: #a871ff26; color: #f3e6ff; }
+.orb-speaker { padding: 0 13px; margin-bottom: 14px; border: 1px solid #c597ff38; border-radius: 11px; background: #b780ff0c; }
+.orb-speaker .toggle-row { border-bottom: 0; }
+.orb-speaker small { line-height: 1.5; }
+.orb-speaker .btn { margin-bottom: 10px; }
 .audio-file { display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px; background: #ffffff05; border-radius: 8px; }
 .control-buttons.detailed { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; margin: 20px 0; }
 .detailed button { display: flex; align-items: center; padding: 7px; gap: 8px; border-radius: 8px; background: #ffffff07; }

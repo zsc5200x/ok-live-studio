@@ -1,5 +1,4 @@
 @media (min-width: 1001px) and (max-aspect-ratio: 149/100) {
-  .scene-grid { height: min(100%, 12.65vw); }
   .source-tile { padding-block: min(2.5cqw,2.5cqh); }
 }
 @media (min-width: 1001px) and (min-aspect-ratio: 172/100) {
@@ -38,7 +37,6 @@
   .channel-name > span { font-size: 14px; }
   .channel-name small, .bg-channel .channel-name span { font-size: 10px; }
   .primary-channel .channel-name { margin-top: 2.5cqh; }
-  .scene-actions > .icon-button { width: 21px; }
   .mixer-board { max-height: 17vw; }
 }
 @media (max-width: 1000px) {
@@ -52,12 +50,11 @@
   .preview { grid-area: 1 / 1 / 2 / 3; aspect-ratio: 16/9; width: 100%; }
   .preview.expanded, .preview:fullscreen { aspect-ratio: auto; }
   .stream-info { grid-area: 2 / 1; }
-  .sprite-panel { grid-area: 2 / 2; grid-template-rows: minmax(0,1fr) 40px; gap: 10px; }
+  .voice-orb-panel { grid-area: 2 / 2; }
   .headline-words { font-size: min(46px, var(--title-size)); }
   .subtitle { font-size: 15px; }
   .lower-workspace { grid-area: 3 / 1 / 4 / 3; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 250px 250px 278px; gap: 24px; }
   .module { grid-column: auto; }
-  .scene-grid { max-width: 360px; }
   .source-grid { max-width: 400px; }
   .source-tile { --edge: 28px; padding: 4px 10px; }
   .source-extra { opacity: .83; }
@@ -96,20 +93,18 @@
   .ratio-button { padding-inline: 3px; }
   .stage-badge { font-size: 10px; }
   .stream-info { height: 405px; grid-template-rows: 59px 0 44px minmax(0,1fr); }
-  .scene-actions > .icon-button { width: 38px; height: 44px; }
   .channel-name { min-height: 42px; }
   .primary-channel .channel-name { margin-top: 2cqh; }
   .headline-words[data-long=true] { font-size: min(27px, var(--title-size)); }
   .headline-words { align-content: center; font-size: min(35px, var(--title-size)); flex-direction: row; align-items: center; justify-content: flex-start; max-width: 88%; flex-wrap: wrap; }
-  .sprite-panel { height: 395px; grid-template-rows: minmax(0,1fr) 44px; gap: 10px; }
-  .sprite-settings { width: 36px; height: 36px; }
+  .voice-orb-panel { height: 395px; }
   .lower-workspace { display: flex; flex-direction: column; gap: 22px; }
   .module { height: 250px; }
   .data-column, .control-column { height: 278px; grid-template-columns: 100%; grid-template-rows: 34% 1fr; gap: 0; }
   .data-column .transition-row { height: 43px; max-width: none; }
   .wave-actions .icon-button { width: 34px; height: 34px; }
   .wave-listen-btn { font-size: 11.5px; padding: .24em .68em; }
-  .scene-grid, .source-grid { max-width: 410px; }
+  .source-grid { max-width: 410px; }
   .module.sources { height: 326px; }
   .source-tile { --edge: 44px; padding: 3px 6px; }
   .source-name { display: flex; align-items: center; gap: 5px; font-size: 13px; }

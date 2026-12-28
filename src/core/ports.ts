@@ -1,6 +1,8 @@
 import type { Channel, Info, Message, Scene, Status } from './model'
+import { douyinProvider } from './douyin'
+import { speechProvider } from './speechService'
 
-/** 外部集成只声明契约。原型运行时不建立网络连接。 */
+/** 只有主动连接直播间才会订阅外部评论。 */
 export interface StudioBridge {
   connect(signal: AbortSignal): Promise<void>
   disconnect(): Promise<void>
@@ -9,15 +11,20 @@ export interface StudioBridge {
   controlRecording(active: boolean): Promise<void>
   setAudio(channel: Channel, gain: number, muted: boolean): Promise<void>
 }
+export type ChatStatus = 'preparing' | 'connecting' | 'online' | 'offline' | 'ended' | 'reconnecting'
+  | 'disconnected' | 'restricted' | 'unknown' | 'not_found' | 'timeout' | 'interrupted' | 'short_link'
+  | 'unavailable' | 'busy'
+export type ChatConnection = { room: string; status: ChatStatus; anchor?: string }
 export interface ChatProvider {
-  subscribe(room: string, receive: (message: Message) => void, signal: AbortSignal): Promise<void>
+  subscribe(room: string, receive: (message: Message) => void, signal: AbortSignal,
+    report?: (connection: ChatConnection) => void): Promise<void>
   send(room: string, text: string, replyTo?: string): Promise<void>
 }
 export interface PresenterModel {
   reply(context: { info: Info; history?: Message[] }, signal: AbortSignal): AsyncIterable<string>
 }
 export interface SpeechProvider {
-  synthesize(text: string, voice: string, signal: AbortSignal): Promise<Blob>
+  synthesize(text: string, voice: string, signal: AbortSignal, cloudConsent?: boolean): Promise<Blob>
 }
 export interface Integrations {
   obs?: StudioBridge
@@ -25,4 +32,4 @@ export interface Integrations {
   assistant?: PresenterModel
   speech?: SpeechProvider
 }
-export const integrations: Integrations = {}
+export const integrations: Integrations = { platform: douyinProvider, speech: speechProvider }

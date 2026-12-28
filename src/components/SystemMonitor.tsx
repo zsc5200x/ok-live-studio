@@ -52,7 +52,7 @@ export default function SystemMonitor() {
     {dialog === 'monitor' && <Modal title="系统监测" onClose={close}>
       <p className="muted">数据在本地模拟生成，不读取设备性能和网络信息。</p>
       {cards.map((c,i) => <div className="settings-row" key={i}>{['显卡使用率','内存占用','处理器使用率','网络延迟'][i]}<b>{c.value}</b></div>)}
-      <Toggle label="自动更新模拟数据" hint="同步控制系统监测、混音电平与精灵自动互动" checked={prefs.running} onChange={running => patch({ running })} />
+      <Toggle label="自动更新模拟数据" hint="同步控制系统监测、混音器电平与模拟互动数据" checked={prefs.running} onChange={running => patch({ running })} />
       <div className="actions"><button className="btn primary" onClick={close}>完成</button></div>
     </Modal>}
   </section>

@@ -9,7 +9,7 @@ const style = html.match(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/)
 if (!source || !style) throw new Error('找不到生产包的入口，请先执行构建')
 const [js, css] = await Promise.all([source[1], style[1]].map(file => readFile(join('dist', file), 'utf8')))
 const images = {}
-const media = (await readdir('dist/media')).filter(name => name.endsWith('.webp'))
+const media = (await readdir('public/media')).filter(name => name.endsWith('.webp'))
 for (const file of ['brand.svg', ...media.map(name => 'media/' + name)]) {
   const mime = file.endsWith('svg') ? 'image/svg+xml' : 'image/webp'
   images[file] = 'data:' + mime + ';base64,' + (await readFile(join('dist', file))).toString('base64')

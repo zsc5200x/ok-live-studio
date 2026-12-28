@@ -3,6 +3,7 @@ import { ChevronDown, CirclePlay, Ellipsis, Grip, Pause, Radio, Square, StepForw
 import { picture } from '../core/assets'
 import { duration, effects, type Preferences } from '../core/model'
 import { useStudio } from '../core/studio'
+import SceneManager from './SceneManager'
 import { Heading, IconButton, Modal, Select, StatusTag } from './ui'
 
 type Effect = Preferences['transition']
@@ -29,6 +30,7 @@ export function SceneTransitions() {
       <TransitionPicker />
       <IconButton label="场景切换设置" onClick={() => open('transitions')}><Grip /></IconButton>
     </div>
+    {dialog === 'scenes' && <SceneManager />}
     {dialog === 'transitions' && <Modal title="场景切换" onClose={close}>
       <div className={'transition-demo effect-' + prefs.transition}>
         <img src={picture('dusk', true)} alt="" />
@@ -36,10 +38,11 @@ export function SceneTransitions() {
           src={picture(demo%2 ? 'racing' : 'standby', true)} />
       </div>
       <TransitionPicker />
-      <div className="settings-row">当前场景
+      <div className="settings-row scene-choice">当前场景
         <span className="select"><select aria-label="当前场景" value={scene.id} onChange={e => chooseScene(e.target.value)}>
           {prefs.scenes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select><ChevronDown /></span>
+        <button className="btn subtle" onClick={() => open('scenes')}>全部场景</button>
       </div>
       <div className="actions">
         <button className="btn subtle" onClick={() => setDemo(old => old+1)}>预览效果</button>

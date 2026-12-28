@@ -16,7 +16,7 @@ for (const dimensions of (sizes.length ? sizes : ['1920x1080','1600x900','1440x9
   await page.mouse.move(0,0)
   await page.waitForTimeout(380)
   console.log(dimensions, await page.evaluate(() => {
-    const selectors = ['.station','.stream-info','.preview','.stage','.sprite-panel','.lower-workspace','.scene-grid','.dial-wrap.master','.wave-card']
+    const selectors = ['.station','.stream-info','.preview','.stage','.voice-orb-panel','.lower-workspace','.comment-log','.dial-wrap.master','.wave-card']
     return Object.fromEntries([...selectors.map(selector => {
       const el = document.querySelector(selector)
       if (!el) return [selector,'未呈现']

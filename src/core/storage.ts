@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { picture } from './assets'
 import { readServices } from './services'
+import { speechPreferences } from './speechOptions'
 import { defaults, devices, effects, kinds, presets, ratios, uid, type Channel, type Media, type Medium, type Preferences, type Scene } from './model'
 
 const KEY = 'ok-live-studio.preferences.v1'
@@ -22,16 +23,20 @@ export function readPreferences(): Preferences {
     if (!raw) return result
     const saved = JSON.parse(raw) as Preferences
     if (!saved || typeof saved !== 'object') return result
-    const { header, footer, info, profile, sprites, wave, scenes, channels } = saved
+    const { header, footer, info, profile, voiceOrb, wave, scenes, channels } = saved
     result.services = readServices(saved.services)
+    result.speech = speechPreferences(saved.speech)
     if (header && string(header.title) && string(header.subtitle) && header.title.trim() && header.title.length <= 28 && header.subtitle.length <= 36) result.header = header
     if (footer && string(footer.text) && string(footer.note) && footer.text.trim() &&
         footer.text.length <= 40 && footer.note.length <= 12) result.footer = footer
     if (info && [info.title, info.subtitle, info.category, info.announcement, info.audience].every(string) &&
         Array.isArray(info.tags) && info.tags.every(string)) result.info = info
     if (profile && string(profile.name) && Number.isInteger(profile.avatar) && profile.avatar >= 0 && profile.avatar < 9) result.profile = profile
-    if (sprites && [sprites.auto, sprites.gaze, sprites.react, sprites.particles].every(v => typeof v === 'boolean') &&
-        Number.isInteger(sprites.bond) && sprites.bond >= 0 && sprites.bond <= 99999) result.sprites = sprites
+    if (voiceOrb && ['breath', 'standby'].includes(voiceOrb.mode) &&
+        typeof voiceOrb.react === 'boolean' && typeof voiceOrb.droplet === 'boolean' &&
+        Number.isInteger(voiceOrb.sensitivity) && voiceOrb.sensitivity >= 50 && voiceOrb.sensitivity <= 260) {
+      result.voiceOrb = { ...voiceOrb, speaker: voiceOrb.speaker === true }
+    }
     if (wave && ['bars', 'mirror', 'ribbon'].includes(wave.style) &&
         Number.isInteger(wave.gain) && wave.gain >= 50 && wave.gain <= 300) result.wave = wave
     if (Array.isArray(scenes)) {

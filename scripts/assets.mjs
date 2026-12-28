@@ -15,10 +15,7 @@ for (const file of await readdir('artwork')) {
     await photo.resize(540).webp({ quality: 91 }).toFile(output + '.webp')
     continue
   }
-  if (name === 'cat-mage' || name === 'cat-fairy') {
-    await photo.resize({ height: 560 }).webp({ quality: 92, alphaQuality: 96 }).toFile(output + '.webp')
-    continue
-  }
+  if (name === 'cat-mage' || name === 'cat-fairy') continue
   await photo.webp({ quality: 90, smartSubsample: true }).toFile(output + '.webp')
   await photo.resize(420).webp({ quality: 85 }).toFile(output + '-sm.webp')
 }
