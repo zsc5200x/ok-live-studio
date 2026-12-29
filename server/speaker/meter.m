@@ -2,6 +2,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
+#import <CommonCrypto/CommonDigest.h>
 #include <math.h>
 #include <poll.h>
 #include <stdatomic.h>
@@ -19,8 +20,30 @@ static NSString *textProperty(AudioObjectID object, AudioObjectPropertySelector 
     return CFBridgingRelease(value);
 }
 
-// 只选物理内置扬声器。即使系统切到 HDMI、耳机或虚拟声卡，也不扩大检测范围。
-static AudioDeviceID speaker(void) {
+static bool isDefaultOutput(AudioDeviceID device);
+
+// 不把可能含有序列号、蓝牙地址的设备 UID 发给网页。设备重插后仍能按原来的 UID 匹配。
+static NSString *outputKey(NSString *uid) {
+    NSData *data = [uid dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+    NSMutableString *key = [NSMutableString string];
+    for (int i = 0; i < 16; i++) [key appendFormat:@"%02x", digest[i]];
+    return key;
+}
+
+static bool available(AudioDeviceID device) {
+    UInt32 alive = 0, hidden = 0;
+    property(device, kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal, sizeof(hidden), &hidden);
+    if (hidden || !property(device, kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal,
+                            sizeof(alive), &alive) || !alive) return false;
+    AudioObjectPropertyAddress streams = { kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput, 0 };
+    UInt32 bytes = 0;
+    return AudioObjectGetPropertyDataSize(device, &streams, 0, NULL, &bytes) == noErr && bytes > 0;
+}
+
+// 枚举只读取设备属性，不创建 tap。选择时重新匹配，找不到就停止，绝不改用默认输出。
+static AudioDeviceID findOutput(NSString *key, NSMutableArray *outputs) {
     AudioObjectPropertyAddress devices = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, 0 };
     UInt32 size = 0;
     if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &devices, 0, NULL, &size) != noErr) return 0;
@@ -29,17 +52,25 @@ static AudioDeviceID speaker(void) {
     if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &devices, 0, NULL, &size, ids) != noErr) return 0;
     for (UInt32 i = 0; i < size / sizeof(*ids); i++) {
         AudioDeviceID device = ids[i];
-        UInt32 transport = 0, source = 0;
-        property(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, sizeof(transport), &transport);
-        if (transport != kAudioDeviceTransportTypeBuiltIn) continue;
-        AudioObjectPropertyAddress streams = { kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput, 0 };
-        UInt32 bytes = 0;
-        if (AudioObjectGetPropertyDataSize(device, &streams, 0, NULL, &bytes) != noErr || !bytes) continue;
-        property(device, kAudioDevicePropertyDataSource, kAudioDevicePropertyScopeOutput, sizeof(source), &source);
+        if (!available(device)) continue;
         NSString *uid = textProperty(device, kAudioDevicePropertyDeviceUID);
         NSString *name = textProperty(device, kAudioObjectPropertyName);
-        if (source == 'ispk' || [uid localizedCaseInsensitiveContainsString:@"speaker"] ||
-            [name localizedCaseInsensitiveContainsString:@"speaker"] || [name containsString:@"扬声器"]) return device;
+        if (!uid.length || !name.length || [name isEqualToString:@"直播工作台语音球"]) continue;
+        UInt32 transport = 0, source = 0;
+        property(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, sizeof(transport), &transport);
+        NSString *kind = @"external";
+        if (transport == kAudioDeviceTransportTypeBuiltIn) {
+            property(device, kAudioDevicePropertyDataSource, kAudioDevicePropertyScopeOutput, sizeof(source), &source);
+            if (source == 'ispk' || [uid localizedCaseInsensitiveContainsString:@"speaker"] ||
+                [name localizedCaseInsensitiveContainsString:@"speaker"] || [name containsString:@"扬声器"]) kind = @"speaker";
+        } else if (transport == kAudioDeviceTransportTypeVirtual || [name hasPrefix:@"BlackHole "]) {
+            kind = @"virtual";
+        } else if (transport == kAudioDeviceTransportTypeHDMI || transport == kAudioDeviceTransportTypeDisplayPort) {
+            kind = @"display";
+        }
+        NSString *identifier = [kind isEqualToString:@"speaker"] ? @"built-in" : outputKey(uid);
+        if ([identifier isEqualToString:key]) return device;
+        [outputs addObject:@{ @"id": identifier, @"name": name, @"kind": kind, @"isDefault": @(isDefaultOutput(device)) }];
     }
     return 0;
 }
@@ -67,7 +98,8 @@ static OSStatus measure(AudioDeviceID device, const AudioTimeStamp *now, const A
         for (unsigned c = 0; c < buf->mNumberChannels && channel < 2; c++, channel++) {
             float s = m->slow[channel], f = m->fast[channel];
             for (unsigned i = c; i < n; i += buf->mNumberChannels) {
-                float x = samples[i];
+                // 异常样本不能污染滤波器状态，否则后续静音也会被计为满格。
+                float x = isfinite(samples[i]) ? samples[i] : 0;
                 s += m->lowK * (x - s);
                 f += m->highK * (x - f);
                 total += x * x;
@@ -98,14 +130,14 @@ static bool isDefaultOutput(AudioDeviceID device) {
 
 static void deviceInfo(AudioDeviceID device, bool selected) {
     @autoreleasepool {
-        NSDictionary *info = @{ @"speaker": textProperty(device, kAudioObjectPropertyName) ?: @"内置扬声器",
+        NSDictionary *info = @{ @"speaker": textProperty(device, kAudioObjectPropertyName) ?: @"音频输出",
                                 @"isDefault": @(selected) };
-        NSData *json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];
+        NSData *json = [NSJSONSerialization dataWithJSONObject:info options:0 error:NULL];
         printf("%.*s\n", (int)json.length, (const char *)json.bytes);
     }
 }
 
-static void streamLevels(AudioDeviceID device, Meter *meter) {
+static int streamLevels(AudioDeviceID device, NSString *uid, Meter *meter) {
     struct pollfd parent = { .fd = STDIN_FILENO, .events = POLLIN };
     bool selected = isDefaultOutput(device);
     deviceInfo(device, selected);
@@ -114,6 +146,9 @@ static void streamLevels(AudioDeviceID device, Meter *meter) {
     Float32 volume = 1;
     for (unsigned tick = 0; poll(&parent, 1, 32) == 0; tick++) {
         if (tick % 32 == 0) {
+            @autoreleasepool {
+                if (!available(device) || ![uid isEqualToString:textProperty(device, kAudioDevicePropertyDeviceUID)]) return 2;
+            }
             bool current = isDefaultOutput(device);
             if (selected != current) {
                 selected = current;
@@ -131,10 +166,11 @@ static void streamLevels(AudioDeviceID device, Meter *meter) {
         if (printf("[%u,%u,%u,%u]\n", (unsigned)(v >> 48), (unsigned)(v >> 32) & 65535,
                    (unsigned)(v >> 16) & 65535, (unsigned)v & 65535) < 0) break;
     }
+    return 0;
 }
 
-static int run(BOOL probe) {
-    AudioDeviceID device = speaker();
+static int run(NSString *key, BOOL probe) {
+    AudioDeviceID device = findOutput(key, nil);
     NSString *uid = device ? textProperty(device, kAudioDevicePropertyDeviceUID) : nil;
     if (!uid.length) return 2;
     if (probe) { deviceInfo(device, isDefaultOutput(device)); return 0; }
@@ -163,9 +199,8 @@ static int run(BOOL probe) {
     if (AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)config, &aggregate) != noErr) goto done;
     if (AudioDeviceCreateIOProcID(aggregate, measure, &meter, &proc) != noErr) goto done;
     if (AudioDeviceStart(aggregate, proc) != noErr) { result = 3; goto done; }
-    streamLevels(device, &meter);
+    result = streamLevels(device, uid, &meter);
     AudioDeviceStop(aggregate, proc);
-    result = 0;
 done:
     if (proc) AudioDeviceDestroyIOProcID(aggregate, proc);
     if (aggregate) AudioHardwareDestroyAggregateDevice(aggregate);
@@ -177,6 +212,16 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
         signal(SIGPIPE, SIG_IGN);
-        return run(argc == 2 && strcmp(argv[1], "--probe") == 0);
+        if (argc == 2 && !strcmp(argv[1], "--devices")) {
+            NSMutableArray *outputs = [NSMutableArray array];
+            findOutput(nil, outputs);
+            NSData *json = [NSJSONSerialization dataWithJSONObject:outputs options:0 error:NULL];
+            printf("%.*s\n", (int)json.length, (const char *)json.bytes);
+            return 0;
+        }
+        if (argc == 1) return run(@"built-in", NO);
+        if (!strcmp(argv[1], "--probe") && argc <= 3) return run(argc == 3 ? @(argv[2]) : @"built-in", YES);
+        if (argc == 3 && !strcmp(argv[1], "--device")) return run(@(argv[2]), NO);
+        return 1;
     }
 }

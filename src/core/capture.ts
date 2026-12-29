@@ -107,7 +107,7 @@ export function useCapture(sceneId: string, sourceId: string | undefined, mediaI
     }
   }, [stopAll])
 
-  const start = useCallback(async (kind: Input, deviceId?: string) => {
+  const start = useCallback(async (kind: Input, deviceId?: string, windowAudio = true) => {
     if (request.current) return
     const devices = navigator.mediaDevices
     if (kind === 'mic' ? !devices?.getUserMedia : !devices?.getDisplayMedia) {
@@ -116,7 +116,7 @@ export function useCapture(sceneId: string, sourceId: string | undefined, mediaI
     }
     const pickingWindow = kind === 'window'
     const oldSound = active.current.sound
-    const withAudio = !pickingWindow || !oldSound || oldSound.from === 'window'
+    const withAudio = !pickingWindow || (windowAudio && (!oldSound || oldSound.from === 'window'))
     const ticket: Request = { kind }
     request.current = ticket
     setPending(kind)
@@ -184,7 +184,7 @@ export function useCapture(sceneId: string, sourceId: string | undefined, mediaI
         }
       }
       commit(next)
-      if (pickingWindow) notify(!withAudio ? '已捕获窗口，沿用当前收音' :
+      if (pickingWindow) notify(!withAudio ? '已捕获窗口，沿用当前声音来源' :
         next.sound ? '已捕获窗口和共享音频' : '已捕获窗口。' + noSound)
       else notify(kind === 'mic' ? '已接入麦克风' : '已接入电脑声音')
     } catch (error) {

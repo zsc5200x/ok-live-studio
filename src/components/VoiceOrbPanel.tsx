@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, type PointerEvent } from 'react'
 import { Mic, MicOff, MonitorSpeaker, RotateCcw } from 'lucide-react'
 import type { VoiceOrbMode, VoiceOrbPrefs } from '../core/model'
 import { useStudio } from '../core/studio'
-import { canUseSpeaker, useSpeakerMeter } from '../core/speaker'
+import { canUseSpeaker } from '../core/speaker'
+import { OrbSourceSettings, useOrbSourceStatus } from './OrbSource'
 import { Modal, Toggle } from './ui'
 import { VoiceOrbEngine } from './voiceOrbEngine'
 
@@ -12,24 +13,14 @@ const modeLabels: Record<VoiceOrbMode, string> = {
 }
 
 export default function VoiceOrbPanel() {
-  const { prefs, dialog, open, status, scene, record, playback, capture, full, notify, microphone } = useStudio()
+  const { prefs, dialog, open, status, scene, record, full, notify, orbAudio } = useStudio()
   const { voiceOrb } = prefs
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const engineRef = useRef<VoiceOrbEngine | null>(null)
   const dragRef = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
   const pulseCountRef = useRef(0)
 
-  const [ended, setEnded] = useState(false)
-  const sound = capture.sound
-  const listening = voiceOrb.react && prefs.motion && status !== 'paused' && !full
-  // 手动选择的输入优先，结束后恢复内置扬声器。离线单文件和未授权页面也可以直接跟随本地播放。
-  const useOutput = listening && voiceOrb.speaker && !sound && !ended
-  const meter = useSpeakerMeter(useOutput)
-  const builtIn = useOutput && meter.state.phase === 'ready' ? meter.levels : undefined
-  const analyser = listening && !sound?.track.muted && !builtIn ? sound?.analyser ?? playback.analyser : undefined
-  const mixing = listening && !sound && !analyser && (microphone.state.mic || microphone.state.speech)
-  const speaker = builtIn ?? (mixing ? microphone.bridge.bands : undefined)
-  const source = builtIn ? 'speaker' : analyser ? sound?.from ?? 'local' : mixing ? 'virtual' : 'idle'
+  const { source, speaker, analyser } = orbAudio
   const suspended = full || (!!dialog && dialog !== 'voiceOrb' && source === 'idle')
 
   const initialOpts = useRef({
@@ -74,7 +65,6 @@ export default function VoiceOrbPanel() {
   useEffect(() => {
     const prev = prevRef.current
     prevRef.current = { status, sceneId: scene.id, recording: record.recording }
-    if (status !== prev.status) setEnded(status === 'offline')
     if (!voiceOrb.react) return
     if (status !== prev.status && status === 'live') triggerPulse(1)
     else if (scene.id !== prev.sceneId) triggerPulse(0.85)
@@ -144,10 +134,8 @@ export default function VoiceOrbPanel() {
       />
     </button>
 
+    {dialog === 'orbSource' && <OrbSourceSettings />}
     {dialog === 'voiceOrb' && <VoiceOrbSettings
-      meter={meter}
-      ended={ended}
-      resume={() => setEnded(false)}
       onResetView={() => {
         engineRef.current?.resetView()
         notify('已重置语音球视角')
@@ -156,10 +144,10 @@ export default function VoiceOrbPanel() {
   </section>
 }
 
-function VoiceOrbSettings({ onResetView, meter, ended, resume }: {
-  onResetView: () => void; meter: ReturnType<typeof useSpeakerMeter>; ended: boolean; resume: () => void
-}) {
-  const { prefs, patch, close, capture, notify, status } = useStudio()
+function VoiceOrbSettings({ onResetView }: { onResetView: () => void }) {
+  const { prefs, patch, close, capture, notify, open, orbAudio } = useStudio()
+  const { device, selectOutput, ended } = orbAudio
+  const { failed, hint } = useOrbSourceStatus()
   const { voiceOrb } = prefs
   const { sound, pending } = capture
   const sourceMode = !sound ? 'idle' : sound.from === 'mic' ? 'mic' : 'system'
@@ -171,34 +159,25 @@ function VoiceOrbSettings({ onResetView, meter, ended, resume }: {
     notify(sourceMode === 'mic' ? '已关闭麦克风' : '已停止电脑收音')
   }
 
-  const { state } = meter
-  const failed = ['missing', 'permission', 'unavailable'].includes(state.phase)
-  function speakerHint() {
-    if (!voiceOrb.speaker) return '开启后跟随其他应用的声音，仅在本机分析，不录音。'
-    if (!prefs.motion) return '在工作台设置中开启界面动效即可恢复。'
-    if (!voiceOrb.react) return '开启下方的「联动直播状态与收音」即可恢复。'
-    if (status === 'paused') return '直播已暂停，继续后自动恢复。'
-    if (ended) return '已随直播结束，下次开播自动恢复。'
-    if (sound) return '当前优先使用' + (sourceMode === 'mic' ? '麦克风' : '共享音频') + '，停止收音后自动恢复。'
-    if (state.phase === 'ready') return '已连接 · ' + state.name + (state.isDefault ? '（默认输出）' : '，请将声音播放到此设备。')
-    if (state.phase === 'permission') return '请在 macOS 隐私与安全性中允许系统音频录制，再重试。'
-    if (state.phase === 'missing') return '没有找到内置扬声器，可改用共享音频。'
-    if (failed) return '本机音频服务不可用，可改用共享音频。'
-    return '正在连接内置扬声器…'
-  }
-
   return <Modal title="语音球设置" onClose={close}>
-    <p className="muted">音乐和视频原声会带动球体起伏。单击可触发绽放，拖动可旋转内核。</p>
+    <p className="muted">球体跟随所选声音起伏。单击可触发绽放，拖动可旋转内核。</p>
 
     {canUseSpeaker && <div className="orb-speaker">
-      <Toggle label="跟随内置扬声器" hint={speakerHint()} checked={voiceOrb.speaker}
-        onChange={speaker => { resume(); update({ speaker }) }} />
-      {voiceOrb.speaker && (ended || failed) && <button type="button" className="btn subtle"
-        onClick={() => { resume(); meter.retry() }}>{ended ? '恢复检测' : '重新连接'}</button>}
+      <Toggle label={device && device.id !== 'built-in' ? '跟随所选设备' : '跟随内置扬声器'}
+        hint={device ? hint : '开启后跟随内置扬声器，也可选择虚拟声卡等其他输出。'}
+        checked={!!device} disabled={!!pending}
+        onChange={on => selectOutput(on ? { id: 'built-in', name: '内置扬声器' } : undefined)} />
+      <div className="orb-source-actions">
+        <button type="button" className="btn subtle" onClick={() => open('orbSource')}>选择声音来源</button>
+        {device && !sound && (ended || failed) && <button type="button" className="btn subtle" disabled={!!pending}
+          onClick={() => selectOutput(device)}>{ended ? '恢复检测' : '重新连接'}</button>}
+      </div>
     </div>}
 
     <div className="wave-source-picker">
-      <button
+      {prefs.talk.mode !== 'manual' ? <button type="button" className="btn subtle" onClick={() => open('visualizer')}>
+        <Mic />按住说话设置
+      </button> : <button
         type="button"
         className="btn subtle"
         aria-pressed={sourceMode === 'mic'}
@@ -207,7 +186,7 @@ function VoiceOrbSettings({ onResetView, meter, ended, resume }: {
       >
         {sourceMode === 'mic' ? <MicOff /> : <Mic />}
         {sourceMode === 'mic' ? '停止麦克风收音' : '开启麦克风驱动'}
-      </button>
+      </button>}
       <button
         type="button"
         className="btn subtle"

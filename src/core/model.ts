@@ -1,6 +1,7 @@
 import { picture } from './assets'
 import { defaultServices, type Services } from './services'
 import { speechPreferences, type SpeechPrefs } from './speechOptions'
+import type { OutputSelection } from './outputDevices'
 
 export type Status = 'offline' | 'live' | 'paused'
 export type Medium = 'image' | 'video' | 'audio'
@@ -69,6 +70,7 @@ export interface VoiceOrbPrefs {
   mode: VoiceOrbMode
   react: boolean
   speaker: boolean
+  output?: OutputSelection
   sensitivity: number
   droplet: boolean
 }
@@ -92,6 +94,7 @@ export interface Preferences {
   duration: number
   voiceOrb: VoiceOrbPrefs
   speech: SpeechPrefs
+  talk: { key: string; mode: 'local' | 'mix' | 'manual' }
   wave: WavePrefs
   profile: { name: string; avatar: number }
   motion: boolean
@@ -108,7 +111,7 @@ export type Message = {
   time: number
 }
 export type DialogId = 'about' | 'account' | 'settings' | 'library' | 'recordings' | 'voiceOrb'
-  | 'header' | 'footer' | 'comments' | 'speech'
+  | 'header' | 'footer' | 'comments' | 'speech' | 'orbSource'
   | 'mixer' | 'microphone' | 'visualizer' | 'monitor' | 'transitions' | 'scenes' | 'controls'
   | 'title' | 'subtitle' | 'announcement' | 'tags' | 'info' | 'category' | 'audience' | null
 
@@ -172,6 +175,7 @@ export function defaults(): Preferences {
     ratio: '16:9', fit: 'cover', transition: 'fade', duration: 300,
     voiceOrb: { mode: 'breath', react: true, speaker: false, sensitivity: 145, droplet: true },
     speech: speechPreferences(),
+    talk: { key: 'Meta', mode: 'local' },
     wave: { style: 'bars', gain: 170 },
     profile: { name: '主播', avatar: 1 },
     motion: true, running: true, mirror: false,

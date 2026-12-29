@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePushToTalk } from './pushToTalk'
 import { useStudio } from './studio'
 import { blockedMic, browserPermission, browserRestriction, macIssue, webIssue, type WaveIssue } from './waveAccess'
 import { canUseMacMeter, listenMeter, meterInputs, type MeterLevel } from './waveMeter'
@@ -36,7 +37,7 @@ function preferred(inputs: Input[], name?: string) {
 
 const noMic = '未找到实体麦克风，请连接设备后在声波设置中选择'
 
-// 仅在用户点击后申请单独的分析轨道。授权可能在关麦、离开、混音器接管之后才返回。
+// 仅在点击或按住说话时申请单独的分析轨道。授权可能在关麦、离开、混音器接管之后才返回。
 async function connectLocal(signal: AbortSignal, id: string, preferredName?: string, known?: Input[]) {
   const context = new AudioContext()
   signal.addEventListener('abort', () => { void context.close().catch(() => {}) }, { once: true })
@@ -98,7 +99,7 @@ export function useWaveMicrophone() {
   const [pending, setPending] = useState(false)
   const [following, setFollowing] = useState(true)
   // 失败时仅在设置里展示另一种选择。主按钮始终沿用本页上一次成功的方式。
-  const [mac, setMac] = useState(false)
+  const [mac, setMac] = useState(canUseMacMeter && prefs.talk.mode !== 'manual')
   const [lastMac, setLastMac] = useState(false)
   const owner = useRef<AbortController | null>(null)
   const mic = prefs.channels.mic
@@ -107,7 +108,9 @@ export function useWaveMicrophone() {
   const sound = capture.sound
   const shared = sound?.from === 'mic' && sound.track.label && !virtual(sound.track.label) ? sound : undefined
   const linked = state.mic || !!shared
+  const manual = prefs.talk.mode === 'manual'
   const settings = dialog === 'visualizer'
+  const standalone = settings && prefs.talk.mode !== 'mix'
   const busy = state.pending === 'mic' || capture.pending === 'mic'
   const stopLocal = useCallback(() => {
     owner.current?.abort()
@@ -155,7 +158,7 @@ export function useWaveMicrophone() {
   }, [linked, settings])
 
   useEffect(() => {
-    if (linked || !settings || mac) return
+    if (linked || !standalone || mac) return
     let revision = 0
     const refresh = async () => {
       const request = ++revision
@@ -170,10 +173,10 @@ export function useWaveMicrophone() {
       revision++
       navigator.mediaDevices?.removeEventListener?.('devicechange', refresh)
     }
-  }, [settings, linked, local, mac, permission])
+  }, [standalone, linked, local, mac, permission])
 
   useEffect(() => {
-    if (!settings || linked || !mac || meter || pending) return
+    if (!standalone || linked || !mac || meter || pending) return
     const controller = new AbortController()
     const { signal } = controller
     setScanning(true)
@@ -191,7 +194,7 @@ export function useWaveMicrophone() {
       setIssue(macIssue(error))
     }).finally(() => { if (!signal.aborted) setScanning(false) })
     return () => controller.abort()
-  }, [settings, linked, mac, meter, pending, state.input, revision])
+  }, [standalone, linked, mac, meter, pending, state.input, revision])
 
   function fail(problem: WaveIssue) {
     stopLocal()
@@ -200,6 +203,24 @@ export function useWaveMicrophone() {
     if (problem.offerMac || mac) open(previous => previous ?? 'visualizer')
     else notify(problem.title)
   }
+
+  useLayoutEffect(() => {
+    if (manual) {
+      setMac(lastMac)
+      return
+    }
+    stopLocal()
+    if (state.mic || state.pending === 'mic') bridge.disable('mic')
+    if (capture.sound?.from === 'mic' || capture.pending === 'mic') capture.stopSound()
+    setMac(canUseMacMeter)
+    setIssue(undefined)
+  }, [prefs.talk.mode, stopLocal, bridge])
+
+  usePushToTalk(signal => {
+    if (linked || busy) return
+    signal.addEventListener('abort', stopLocal, { once: true })
+    void start(mac, chosen)
+  })
 
   async function start(useMac: boolean, id: string) {
     stopLocal()
@@ -211,11 +232,20 @@ export function useWaveMicrophone() {
     setPending(true)
     if (useMac) {
       try {
-        if (!selected) throw Error('input')
-        await listenMeter(selected, signal, level => {
+        let device = selected
+        if (!device && !manual) {
+          const inputs = (await meterInputs(signal)).filter(d => !virtual(d.name))
+          signal.throwIfAborted()
+          device = inputs.find(d => d.id === state.input?.id) ?? inputs.find(d => d.name.includes('USBAudio1.0')) ?? inputs[0]
+          setHardware(inputs)
+          setSelected(device)
+        }
+        if (!device) throw Error('input')
+        const input = device
+        await listenMeter(input, signal, level => {
           if (signal.aborted) return
           setLastMac(true)
-          setMeter({ device: selected, level })
+          setMeter({ device: input, level })
           setPending(false)
         }, setQuiet)
       } catch (error) {
@@ -256,14 +286,14 @@ export function useWaveMicrophone() {
     mac, lastMac, canUseMacMeter, scanning: mac && scanning,
     refresh() { setIssue(undefined); rescan(n => n + 1) },
     inputs: mac ? hardware.map(d => ({ id: String(d.id), label: d.name })) : inputs,
-    canSelect: !pending && !paused && (mac ? !meter && !scanning && !!hardware.length : !!inputs.length && !(local && silent)),
+    canSelect: (manual || !active) && !pending && !paused && (mac ? !meter && !scanning && !!hardware.length : !!inputs.length && !(local && silent)),
     levels: enabled ? state.mic ? bridge.levels : meter?.level : undefined,
     analyser: enabled && !state.mic ? (shared ?? local)?.analyser : undefined,
     deviceId: mac ? String(selected?.id ?? '') : local?.id || chosen || preferred(inputs, state.input?.name)?.id || '',
     select(id: string) {
       if (mac) return setSelected(hardware.find(d => String(d.id) === id))
       setChosen(id)
-      if (local && !silent && !paused) void start(false, id)
+      if (manual && local && !silent && !paused) void start(false, id)
     },
     method(useMac: boolean) {
       if (active || pending || !canUseMacMeter) return
@@ -272,6 +302,7 @@ export function useWaveMicrophone() {
       setMac(useMac)
     },
     toggle() {
+      if (!manual) return open('visualizer')
       if (linked) setFollowing(!following)
       else if (pending || local || meter) stopLocal()
       else if (silent) notify('请先在混音器中打开麦克风音量')

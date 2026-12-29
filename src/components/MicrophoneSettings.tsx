@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { AudioLines, ChevronDown, ChevronRight, MessageSquareText, Mic, RefreshCw, Square, Volume2, VolumeX } from 'lucide-react'
 import { useStudio } from '../core/studio'
+import TalkSettings from './TalkSettings'
 import { voices } from '../core/speechOptions'
 import { readingStates } from '../core/microphoneTypes'
 import { IconButton, Modal, Toggle } from './ui'
@@ -104,14 +105,15 @@ export default function MicrophoneSettings() {
       </section>
       {problem && <p className="error-text" role="alert">{problem}</p>}
       <section className="mix-input real">
-        <div className="mix-route">
+        <TalkSettings />
+        {prefs.talk.mode === 'manual' && <div className="mix-route">
           <Mic />
           <Toggle label="真人麦克风" checked={mic} disabled={!mic && (unavailable || !input)}
             onChange={on => on ? start('mic') : bridge.disable('mic')}
             hint={pending === 'mic' ? '请在 Mac 上确认麦克风权限…' : mic ? muted ? '已静音，设备仍开启' : '正在转发，关闭开关可释放设备。'
               : '开麦后，使用此虚拟麦克风的应用都能听到你说话。'} />
-        </div>
-        <Device />
+        </div>}
+        {prefs.talk.mode !== 'local' && <Device />}
         <div className="mix-volume"><Volume2 />
           <input type="range" min="0" max="100" aria-label="真人麦克风音量" value={muted ? 0 : track.volume}
             onChange={e => patch({ channels: { ...prefs.channels, mic: { ...track, volume: e.target.valueAsNumber, muted: false } } })} />

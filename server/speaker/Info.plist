@@ -6,6 +6,6 @@
   <key>CFBundleName</key>
   <string>直播工作台语音球</string>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>仅在本机检测内置扬声器的音量和频段，让语音球跟随声音变化。不录音、不上传。</string>
+  <string>仅在本机分析所选输出设备的音量和频段，让语音球跟随声音变化。不录音、不上传、不改变播放设备。</string>
 </dict>
 </plist>

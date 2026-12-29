@@ -118,6 +118,7 @@ test('主播资料、预设封面、转场速度和系统开关刷新恢复', as
 })
 
 test('素材停用后可直接显示，已占用文件不可误删，解除占用后才能移除', async ({page}) => {
+  await trigger(page,'下一页素材').click()
   await trigger(page,'停用摄像头').click()
   await trigger(page,'显示摄像头').click()
   await expect(page.locator('.source-tile.current')).toContainText('摄像头')

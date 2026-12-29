@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { openFromBrand, openFromControls, openRecordings, openScenes, openVoiceOrbSettings } from './helpers'
 
-for (const [width,height] of [[1920,1080],[1816,1223],[1725,1223],[1600,900],[1440,900],[1366,768],[1628,1096],[1280,720],[1163,973],[1024,768],[768,1024],[390,844],[320,700]]) {
+for (const [width,height] of [[1920,1080],[1816,1223],[1725,1223],[1600,900],[1440,900],[1366,768],[1628,1096],[1280,720],[1163,973],[1024,768],[865,682],[768,1024],[390,844],[320,700]]) {
   test('布局、中文与控件可达性 ' + width + '×' + height, async ({ page }) => {
     const urls: string[] = []
     page.on('request', request => { if (/^https?:/.test(request.url())) urls.push(request.url()) })
@@ -53,6 +53,10 @@ for (const [width,height] of [[1920,1080],[1816,1223],[1725,1223],[1600,900],[14
       if (document.querySelector('.voice-orb-panel')?.textContent?.trim()) list.push('语音球区域含有多余文字')
       if (document.querySelector('.info-heading, .sprite-heading, .sprite-speech, .mood-pill, .bond-pill')) list.push('多余的标题或对话')
       if (document.querySelector('.scenes, .scene-grid, .scene-tile, [aria-label="场景管理"]')) list.push('旧场景面板仍在显示')
+      const audio = document.querySelector('.source-grid > .orb-source-tile:nth-child(2)')
+      if (!audio || audio.getAttribute('aria-label') !== '声音来源' || document.querySelector('.source-tile.camera')) list.push('声音来源入口异常')
+      if (audio && (Math.abs(audio.getBoundingClientRect().top - rectOf('.source-grid').top) > 1 ||
+          Math.abs(audio.getBoundingClientRect().right - rectOf('.source-grid').right) > 1)) list.push('声音来源位置异常')
       const capture = document.querySelectorAll('button[aria-label="捕获窗口"]')
       if (capture.length !== 1 || !capture[0].matches('.sources .source-tile.desktop .source-line:first-child .source-name')) list.push('捕获窗口入口位置异常')
       if (document.querySelector('.preview .capture-actions, .sources .module-heading [aria-label*="捕获"]')) list.push('捕获窗口入口重复')

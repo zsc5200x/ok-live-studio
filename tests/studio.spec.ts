@@ -128,6 +128,7 @@ test('切换五个场景、拖动排序、添加封面、重命名、复制和�
 })
 
 test('素材显隐、停用、锁定、编辑、添加及单场景隔离', async ({ page }) => {
+  await button(page,'下一页素材').click()
   await button(page,'隐藏摄像头').click()
   await expect(feed(page)).toHaveAttribute('src',/dusk.webp/)
   await button(page,'显示摄像头').click()
@@ -145,8 +146,10 @@ test('素材显隐、停用、锁定、编辑、添加及单场景隔离', async
   await action(page,'保存修改').click()
   await expect(feed(page)).toHaveAttribute('src',/booth.webp/)
   await selectScene(page,'产品展示')
+  await button(page,'下一页素材').click()
   await expect(button(page,'编辑摄像头')).toBeVisible()
   await selectScene(page,'主直播间')
+  await button(page,'下一页素材').click()
   await expect(button(page,'编辑正面机位')).toBeVisible()
   await button(page,'添加素材来源').click()
   await action(page,'浏览器画面').click()
@@ -202,6 +205,9 @@ test('暂停、继续和结束直播，独立动态计时与实时声音起伏�
   await expect(status).toContainText('00:00:00')
   await button(page,'结束直播').click()
 
+  await button(page, '声波设置').click()
+  await page.getByLabel('开麦方式').selectOption('manual')
+  await action(page, '完成').click()
   // 仅替换麦克风授权入口，用真实音频分析验证粒子起伏和静音回落
   await page.evaluate(() => {
     const ctx = new AudioContext()
@@ -291,7 +297,7 @@ test('三个旋钮实际拖动，静音与音频设置持久化', async ({ page 
   await modal(page).getByRole('combobox',{name:'背景音乐来源'}).selectOption('视频原声')
   await action(page,'设备与转发').click()
   await expect(modal(page)).toHaveAccessibleName('麦克风配置')
-  await expect(modal(page).getByRole('switch',{name:'真人麦克风'})).not.toBeChecked()
+  await expect(modal(page).getByLabel('开麦方式')).toHaveValue('local')
   await action(page,'完成').click()
   await page.reload()
   for (const name of ['主输出','麦克风','背景音乐']) {
@@ -300,6 +306,6 @@ test('三个旋钮实际拖动，静音与音频设置持久化', async ({ page 
   }
   expect((await saved(page)).channels.music.device).toBe('视频原声')
   await button(page,'麦克风配置').click()
-  await expect(modal(page).getByRole('switch',{name:'真人麦克风'})).not.toBeChecked()
+  await expect(modal(page).getByLabel('开麦方式')).toHaveValue('local')
   await expect(modal(page).getByRole('switch',{name:'转发评论朗读'})).not.toBeChecked()
 })

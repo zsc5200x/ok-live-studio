@@ -66,7 +66,7 @@ test('正式服务独立运行，重复启动不会中断，重启、状态和�
       assert.equal((await get(path)).status, 404, path)
     }
     for (const path of ['/api/tts/status', '/api/douyin/comments', '/api/audio/microphone/devices',
-      '/api/audio/microphone/meter', '/api/audio/speaker-levels']) {
+      '/api/audio/microphone/meter', '/api/audio/outputs', '/api/audio/speaker-levels']) {
       assert.equal((await get(path)).status, 405, path)
     }
     const status = await fetch(url + '/api/tts/status', {

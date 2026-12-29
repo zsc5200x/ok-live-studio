@@ -1,29 +1,37 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openVoiceOrbSettings } from './helpers'
-import { signal } from './liveFixtures'
+import { comment, connect, emit, setup, signal, status } from './liveFixtures'
+import { mockMicrophone } from './microphoneFixtures'
+import type { OutputDevice } from '../src/core/outputDevices'
 
 const path = '/api/audio/speaker-levels'
 const orb = (page: Page) => page.locator('.voice-orb-canvas')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const speaker = (page: Page) => page.getByRole('switch', { name: '跟随内置扬声器' })
 const level = async (page: Page) => Number(await orb(page).getAttribute('data-level'))
+const choices: OutputDevice[] = [
+  { id: 'built-in', name: 'Mac mini扬声器', kind: 'speaker', isDefault: true },
+  { id: 'a'.repeat(32), name: 'BlackHole 2ch', kind: 'virtual', isDefault: false },
+  { id: 'b'.repeat(32), name: '27G1', kind: 'display', isDefault: false },
+]
 
 declare global {
   interface Window {
     meterTest: {
       active: number; requests: number; amplitude: number; deny: boolean; mics: number; sinks: string[]
       isDefault: boolean; disconnect: boolean
+      deviceIds: string[]; devices: OutputDevice[]; error: boolean
     }
   }
 }
 
 // 模拟系统接口，不在自动化测试时申请电脑声音权限。模拟数据经过真实的流式解析和渲染。
-async function prepare(page: Page) {
-  await page.addInitScript(endpoint => {
+async function prepare(page: Page, withComments = false) {
+  await page.addInitScript(({ endpoint, choices }) => {
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
     const t: Window['meterTest'] = window.meterTest = {
       active: 0, requests: 0, amplitude: 0, deny: false, mics: 0, sinks: [],
-      isDefault: true, disconnect: false,
+      isDefault: true, disconnect: false, devices: choices, deviceIds: [], error: false,
     }
     navigator.mediaDevices.getUserMedia = async () => { t.mics++; throw new Error('禁止自动开启麦克风') }
     navigator.mediaDevices.enumerateDevices = async () => [
@@ -34,21 +42,28 @@ async function prepare(page: Page) {
     Object.defineProperty(AudioContext.prototype, 'setSinkId', { value: async (id: string) => { t.sinks.push(id) } })
     const fetch = window.fetch
     window.fetch = (url, init) => {
+      const id = new Headers(init?.headers).get('X-Studio-Output') ?? ''
+      if (url === '/api/audio/outputs') {
+        if (id !== 'list' || t.error) return Promise.resolve(new Response(null, { status: 503 }))
+        return Promise.resolve(Response.json(t.devices))
+      }
       if (url !== endpoint) return fetch(url, init)
       t.requests++
+      t.deviceIds.push(id)
+      const selected = t.devices.find(item => item.id === id)
       let cleanup: (() => void) | undefined
       const data = new ReadableStream({
         cancel() { cleanup?.() },
         start(controller) {
           const enc = new TextEncoder()
-          if (t.deny) {
-            controller.enqueue(enc.encode('{"error":"permission"}\n'))
+          if (t.deny || !selected) {
+            controller.enqueue(enc.encode(t.deny ? '{"error":"permission"}\n' : '{"error":"missing"}\n'))
             controller.close()
             return
           }
           t.active++
-          let isDefault = t.isDefault
-          const device = () => enc.encode(JSON.stringify({ speaker: 'Mac mini扬声器', isDefault }) + '\n')
+          let isDefault = t.isDefault && selected.isDefault
+          const device = () => enc.encode(JSON.stringify({ speaker: selected.name, isDefault }) + '\n')
           const meta = device()
           controller.enqueue(meta.slice(0, 22))
           controller.enqueue(meta.slice(22))
@@ -57,12 +72,16 @@ async function prepare(page: Page) {
             controller.close()
           }
           const timer = setInterval(() => {
+            if (!t.devices.some(item => item.id === id)) {
+              controller.enqueue(enc.encode('{"error":"missing"}\n'))
+              return close()
+            }
             if (t.disconnect) {
               t.disconnect = false
               return close()
             }
-            if (t.isDefault !== isDefault) {
-              isDefault = t.isDefault
+            if ((t.isDefault && selected.isDefault) !== isDefault) {
+              isDefault = t.isDefault && selected.isDefault
               controller.enqueue(device())
             }
             if (t.amplitude < 0) return
@@ -80,8 +99,9 @@ async function prepare(page: Page) {
       })
       return Promise.resolve(new Response(data, { headers: { 'Content-Type': 'application/x-ndjson' } }))
     }
-  }, path)
-  await page.goto('/')
+  }, { endpoint: path, choices })
+  if (withComments) await setup(page)
+  else await page.goto('/')
 }
 
 test('语音球持续跟随本地播放，优先内置输出，静音和暂停后回落', async ({ page }) => {
@@ -282,4 +302,227 @@ test('视频默认静音，开启原声后驱动球体，停止或切换后回�
   await expect(orb(page)).toHaveAttribute('data-source', 'idle')
   await expect.poll(() => level(page)).toBe(0)
   expect(await page.evaluate(() => window.meterTest)).toMatchObject({ mics: 0, requests: 0 })
+})
+
+test('声音来源在第二格，选择虚拟声卡后翻页、切景和刷新都跟随同一输出', async ({ page }) => {
+  await page.setViewportSize({ width: 865, height: 682 })
+  await prepare(page)
+  const tile = button(page, '声音来源')
+  await expect(page.locator('.source-grid > :nth-child(2)')).toContainText('声音来源')
+  await expect(page.locator('.source-grid > :nth-child(6)')).toContainText('TTS 配置')
+  await expect(tile).toContainText('自动跟随')
+  await tile.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '声音来源' })
+  const virtual = dialog.getByRole('button', { name: /BlackHole 2ch/ })
+  await expect(virtual).toContainText('虚拟声卡')
+  expect(await page.evaluate(() => window.meterTest.requests)).toBe(0)
+  await virtual.press('Enter')
+  await expect(virtual).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog).toContainText('已连接 · BlackHole 2ch')
+  await expect(dialog).toContainText('暂无声音')
+  await page.evaluate(() => { window.meterTest.amplitude = 8000 })
+  await expect.poll(() => level(page)).toBeGreaterThan(40)
+  await expect(dialog).toContainText('有声音')
+  await button(page, '完成').click()
+  await expect(tile).toContainText('BlackHole 2ch')
+  await button(page, '下一页素材').click()
+  await expect(button(page, '编辑摄像头')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
+  await button(page, '切换场景').click()
+  await expect(tile).toContainText('BlackHole 2ch')
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({
+    active: 1, requests: 1, mics: 0, sinks: [], deviceIds: [choices[1].id],
+  })
+  await page.reload()
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
+  expect(await page.evaluate(() => window.meterTest.deviceIds)).toEqual([choices[1].id])
+  await button(page, '语音球互动').dblclick()
+  await expect(page.getByRole('switch', { name: '跟随所选设备' })).toBeChecked()
+  await button(page, '选择声音来源').click()
+  await expect(virtual).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: /27G1/ }).click()
+  await expect(dialog).toContainText('已连接 · 27G1')
+  await expect.poll(() => level(page)).toBe(0)
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({
+    active: 1, requests: 2, mics: 0, sinks: [], deviceIds: [choices[1].id, choices[2].id],
+  })
+  await dialog.getByRole('button', { name: /自动跟随/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(tile).toContainText('自动跟随')
+  await expect.poll(() => page.evaluate(() => window.meterTest.active)).toBe(0)
+  await page.reload()
+  await expect(tile).toContainText('自动跟随')
+  expect(await page.evaluate(() => window.meterTest.requests)).toBe(0)
+})
+
+test('虚拟声卡静音、拔出或授权失败不会改用正在播放的本地声音，重新接入后可恢复', async ({ page }) => {
+  await prepare(page)
+  await button(page, '音频来源设置').click()
+  await page.getByLabel('导入本地音乐文件').setInputFiles(signal())
+  await button(page, '播放').click()
+  await expect.poll(() => level(page)).toBeGreaterThan(20)
+  await button(page, '完成').click()
+  await button(page, '声音来源').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /BlackHole/ }).click()
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
+  await expect.poll(() => level(page)).toBe(0)
+  await page.evaluate(() => { window.meterTest.amplitude = 15000 })
+  await expect.poll(() => level(page)).toBeGreaterThan(70)
+  await page.evaluate(() => { window.meterTest.devices.splice(1, 1) })
+  await expect(dialog).toContainText('找不到「BlackHole 2ch」')
+  await expect(orb(page)).toHaveAttribute('data-listening', 'false')
+  await expect.poll(() => level(page)).toBe(0)
+  await button(page, '刷新输出设备').click()
+  await expect(dialog.getByRole('button', { name: /BlackHole/ })).toHaveCount(0)
+  await page.evaluate(devices => {
+    window.meterTest.devices = devices
+    window.meterTest.deny = true
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  }, choices)
+  await expect(dialog.getByRole('button', { name: /BlackHole/ })).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '重新连接').click()
+  await expect(dialog).toContainText('允许系统音频录制')
+  await expect(orb(page)).toHaveAttribute('data-source', 'idle')
+  await page.evaluate(() => { window.meterTest.deny = false })
+  await button(page, '重新连接').click()
+  await expect.poll(() => level(page)).toBeGreaterThan(70)
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({
+    active: 1, mics: 0, requests: 3, deviceIds: Array(3).fill(choices[1].id),
+  })
+  await dialog.getByRole('button', { name: /自动跟随/ }).click()
+  await expect(orb(page)).toHaveAttribute('data-source', 'local')
+  await expect.poll(() => level(page)).toBeGreaterThan(20)
+})
+
+test('旧设备断线等待重连时切换输出，过期连接不能抢回语音球', async ({ page }) => {
+  await page.clock.install()
+  await prepare(page)
+  await button(page, '声音来源').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /BlackHole/ }).click()
+  await page.evaluate(() => { window.meterTest.amplitude = 16000 })
+  await expect.poll(() => level(page)).toBeGreaterThan(70)
+  // 固定时钟，让切换一定发生在断线和第一次自动重连之间。
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 300))
+  await page.evaluate(() => { window.meterTest.disconnect = true })
+  await page.clock.runFor(80)
+  await expect(dialog).toContainText('正在连接「BlackHole 2ch」')
+  await page.evaluate(() => { window.meterTest.amplitude = 0 })
+  await dialog.getByRole('button', { name: /27G1/ }).press('Enter')
+  await expect(dialog).toContainText('已连接 · 27G1')
+  await page.clock.runFor(1700)
+  await expect(dialog).toContainText('暂无声音')
+  expect(await level(page)).toBe(0)
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({
+    active: 1, mics: 0, sinks: [], deviceIds: [choices[1].id, choices[2].id],
+  })
+})
+
+test('设备列表支持空状态、刷新、同名输出和窄屏长名称', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await prepare(page)
+  await page.evaluate(() => { window.meterTest.error = true })
+  await button(page, '声音来源').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('无法读取设备')
+  await page.evaluate(() => { window.meterTest.error = false; window.meterTest.devices = [] })
+  await button(page, '刷新输出设备').click()
+  await expect(dialog).toContainText('没有检测到输出设备')
+  const name = '客厅扬声器' + 'LongAudioName'.repeat(6)
+  await page.evaluate(devices => { window.meterTest.devices = devices }, choices.slice(1).map(value => ({ ...value, name })))
+  await button(page, '刷新输出设备').click()
+  const second = dialog.getByRole('button', { name: / · 2/ })
+  await second.click()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog).toContainText('已连接')
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await button(page, '完成').click()
+  expect(await page.evaluate(() => window.meterTest.deviceIds)).toEqual([choices[2].id])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('固定设备后捕获窗口只取画面，手动接入共享音频后可返回指定设备', async ({ page }) => {
+  await prepare(page)
+  await page.evaluate(() => {
+    navigator.mediaDevices.getDisplayMedia = async options => {
+      const canvas = document.createElement('canvas')
+      const stream = canvas.captureStream(10)
+      if (options?.audio) {
+        const context = new AudioContext()
+        const oscillator = context.createOscillator()
+        const audio = context.createMediaStreamDestination()
+        oscillator.connect(audio)
+        oscillator.start()
+        stream.addTrack(audio.stream.getAudioTracks()[0])
+      }
+      return stream
+    }
+  })
+  await button(page, '声音来源').click()
+  await page.getByRole('button', { name: /BlackHole 2ch/ }).click()
+  await button(page, '完成').click()
+  await button(page, '捕获窗口').click()
+  await expect(button(page, '停止捕获')).toBeVisible()
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
+  await button(page, '语音球互动').dblclick()
+  await button(page, '接入系统音频').click()
+  await expect(orb(page)).toHaveAttribute('data-source', 'system')
+  await expect.poll(() => level(page)).toBeGreaterThan(50)
+  await button(page, '选择声音来源').click()
+  await page.getByRole('button', { name: /BlackHole 2ch/ }).click()
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
+  await expect.poll(() => level(page)).toBe(0)
+  await button(page, '完成').click()
+  await expect(button(page, '停止捕获')).toBeVisible()
+  await button(page, '停止捕获').click()
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({
+    active: 1, mics: 0, sinks: [], deviceIds: [choices[1].id, choices[1].id],
+  })
+})
+
+test('设备清单只供本机专用请求读取，不接受设备名称作为输出标识', async ({ request, baseURL }) => {
+  const url = '/api/audio/outputs'
+  const headers = { origin: baseURL!, 'content-type': 'application/json' }
+  expect((await request.get(url)).status()).toBe(405)
+  expect((await request.post(url, { headers })).status()).toBe(403)
+  expect((await request.post(url, { headers: { ...headers, 'x-studio-output': 'built-in' } })).status()).toBe(403)
+  expect((await request.post(url, { headers: { ...headers, origin: 'https://example.org', 'x-studio-output': 'list' } })).status()).toBe(403)
+  for (const id of ['list', 'BlackHole 2ch', 'default', '--probe', '0000']) {
+    expect((await request.post(path, { headers: { ...headers, 'x-studio-output': id } })).status()).toBe(403)
+  }
+})
+
+test('朗读评论时切换语音球来源不改变转发，其他输出静音时不跟随虚拟混音', async ({ page }) => {
+  // 所有接口在本测试页内模拟，即使模拟失效也禁止请求真实评论、合成或声卡。
+  await page.route('**/api/**', r => r.abort())
+  await mockMicrophone(page)
+  await page.route('**/api/tts/synthesize', r => r.fulfill({ body: signal().buffer, contentType: 'audio/wav' }))
+  await prepare(page, true)
+  await connect(page)
+  await emit(page, status('online'))
+  await button(page, '开启评论朗读').click()
+  await expect(page.locator('.speech-tile')).toContainText('等评论')
+  await emit(page, comment('1'))
+  await expect(page.locator('.speech-tile')).toContainText('朗读中')
+  await expect(orb(page)).toHaveAttribute('data-source', 'virtual')
+  await expect.poll(() => level(page)).toBeGreaterThan(5)
+  await button(page, '声音来源').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /27G1/ }).click()
+  await expect(dialog).toContainText('已连接 · 27G1')
+  await expect.poll(() => level(page)).toBe(0)
+  await dialog.getByRole('button', { name: /BlackHole/ }).click()
+  await expect(dialog).toContainText('已连接 · BlackHole 2ch')
+  await page.evaluate(() => { window.meterTest.amplitude = 8000 })
+  await expect.poll(() => level(page)).toBeGreaterThan(40)
+  await button(page, '完成').click()
+  await page.evaluate(() => window.mixTest.message({ type: 'done', id: 1 }))
+  await emit(page, comment('2'))
+  await expect.poll(() => page.evaluate(() => window.mixTest.commands.filter(c => c.action === 'play').length)).toBe(2)
+  expect(await page.evaluate(() => window.mixTest)).toMatchObject({ open: 1, active: 1, browserMic: 0, plays: 0 })
+  expect(await page.evaluate(() => window.meterTest)).toMatchObject({ active: 1, mics: 0, sinks: [] })
+  await button(page, '关闭评论朗读').click()
+  await expect.poll(() => page.evaluate(() => window.mixTest.active)).toBe(0)
+  await expect(orb(page)).toHaveAttribute('data-source', 'speaker')
 })

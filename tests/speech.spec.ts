@@ -81,6 +81,7 @@ test('第六格替换默认背景，底图和新增素材可用，刷新只保�
   await page.goto('/')
   await expect(page.locator('.source-grid > :nth-child(6)')).toContainText('TTS 配置')
   await expect(page.locator('.source-tile.background')).toHaveCount(0)
+  await button(page, '下一页素材').click()
   await button(page, '隐藏摄像头').click()
   await expect(page.locator('.stage .active')).toHaveAttribute('src', /dusk.webp/)
   await button(page, '添加素材来源').click()

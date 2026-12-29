@@ -95,3 +95,11 @@ export async function mockMicrophone(page: Page, finishAfter = 0) {
     }
   }, { endpoint: micEndpoint, header: micHeader, finishAfter })
 }
+
+// 持续收音的兼容性用例显式选择手动模式，按键用例保持产品默认设置。
+export async function manualMode(page: Page) {
+  await page.addInitScript(() => {
+    const key = 'ok-live-studio.preferences.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ talk: { mode: 'manual', key: 'Meta' } }))
+  })
+}

@@ -1,3 +1,4 @@
+import { manualMode } from './microphoneFixtures'
 import { test, expect, type Page } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
@@ -89,7 +90,7 @@ async function systemSound(page: Page, action: '接入系统音频' | '停止系
   await button(page, '完成').click()
 }
 
-test.beforeEach(async ({ page }) => { await installPicker(page) })
+test.beforeEach(async ({ page }) => { await manualMode(page); await installPicker(page) })
 
 test('只有桌面捕获卡片提供窗口操作，锁定和取消不会改变场景', async ({ page }) => {
   await page.setViewportSize({ width: 1725, height: 1223 })
@@ -337,6 +338,7 @@ test('小屏捕获、直播计时与录制状态互不遮挡，隐藏当前素�
         name + '显示不全，视口宽度 ' + width).toBe(true)
     }
   }
+  await button(page, '下一页素材').click()
   await button(page, '隐藏摄像头').click()
   expect(await tracks(page, 0)).toEqual(['audio-ended', 'video-ended'])
   await expect(page.locator('.stage img.active')).toHaveAttribute('src', /dusk.webp/)

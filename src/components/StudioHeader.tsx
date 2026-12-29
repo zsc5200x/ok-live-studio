@@ -94,7 +94,7 @@ export default function StudioHeader() {
     {(dialog === 'library' || dialog === 'recordings') && <MediaLibrary key={dialog} />}
     {dialog === 'about' && <Modal title="智能直播工作台" onClose={close}>
       <p className="muted">这里可以实时预览窗口和分析声音。开始直播只会启动本机计时，不会对外推流。系统监测使用模拟数据。</p>
-      <div className="help-row"><ScanEye /><span>在“素材来源”里点“捕获窗口”选择共享画面和音频。双击语音球可以切换声音来源。</span></div>
+      <div className="help-row"><ScanEye /><span>在“素材来源”里点“捕获窗口”选择共享画面，点“声音来源”选择语音球跟随的输出设备。</span></div>
       <div className="help-row"><Mic /><span>下方粒子跟随混音器里的真人麦克风。也可点“开启收音”单独查看人声律动，不会开启直播转发。</span></div>
       <div className="help-row"><MessageCircle /><span>点击“直播评论”旁的设置图标，粘贴抖音直播间链接即可接收评论。模拟模式下发送的内容仅在当前页面显示。</span></div>
       <div className="help-row"><FolderOpen /><span>上传图片或视频可替换当前画面。在“场景切换设置”里打开“全部场景”可编辑和排序。</span></div>

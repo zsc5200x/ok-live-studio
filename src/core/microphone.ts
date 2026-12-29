@@ -86,6 +86,25 @@ class Microphone implements CommentOutput {
     }
   }
 
+  // 松键后只撤销本次人声请求，不触碰评论的连接、队列或电平。
+  holdMic = async (signal: AbortSignal) => {
+    if (this.state.pending || this.state.mic || this.state.loading) {
+      this.notify('音频设备正在连接，请稍后重新按键')
+      return
+    }
+    if (!this.state.devices) await this.refresh()
+    if (signal.aborted) return
+    const { input, output, devices, error, pending, loading } = this.state
+    if (pending || loading || !devices?.safe || !input || !output) {
+      this.notify(error || (!input ? messages.input : messages.output))
+      return
+    }
+    signal.addEventListener('abort', () => {
+      if (this.state.pending === 'mic' || this.state.mic) this.disable('mic')
+    }, { once: true })
+    this.enable('mic')
+  }
+
   select = (which: 'input' | 'output', id: number) => {
     if (this.state.pending || (which === 'input' ? this.state.mic : this.connection)) return
     const selected = this.state.devices?.[which === 'input' ? 'inputs' : 'outputs'].find(d => d.id === id)

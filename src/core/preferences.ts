@@ -1,5 +1,7 @@
+import { validTalkKey } from './talkKey'
 import { readServices } from './services'
 import { speechPreferences } from './speechOptions'
+import { readOutput } from './outputDevices'
 import { defaults, devices, effects, kinds, ratios, type Channel, type Preferences, type Scene } from './model'
 
 const string = (value: unknown): value is string => typeof value === 'string'
@@ -19,6 +21,9 @@ export function restorePreferences(input: unknown): Preferences {
     const saved = input as Preferences
     if (!saved || typeof saved !== 'object') return result
     const { header, footer, info, profile, voiceOrb, wave, scenes, channels } = saved
+    if (validTalkKey(saved.talk?.key) && ['local', 'mix', 'manual'].includes(saved.talk.mode)) {
+      result.talk = { key: saved.talk.key, mode: saved.talk.mode }
+    }
     result.services = readServices(saved.services)
     result.speech = speechPreferences(saved.speech)
     if (header && string(header.title) && string(header.subtitle) && header.title.trim() && header.title.length <= 28 && header.subtitle.length <= 36) result.header = { title: header.title, subtitle: header.subtitle }
@@ -33,8 +38,10 @@ export function restorePreferences(input: unknown): Preferences {
     if (voiceOrb && ['breath', 'standby'].includes(voiceOrb.mode) &&
         typeof voiceOrb.react === 'boolean' && typeof voiceOrb.droplet === 'boolean' &&
         Number.isInteger(voiceOrb.sensitivity) && voiceOrb.sensitivity >= 50 && voiceOrb.sensitivity <= 260) {
+      const output = readOutput(voiceOrb.output)
       result.voiceOrb = { mode: voiceOrb.mode, react: voiceOrb.react, sensitivity: voiceOrb.sensitivity,
-        droplet: voiceOrb.droplet, speaker: voiceOrb.speaker === true }
+        droplet: voiceOrb.droplet, speaker: voiceOrb.speaker === true && (voiceOrb.output === undefined || !!output),
+        ...(output && voiceOrb.speaker === true ? { output } : {}) }
     }
     if (wave && ['bars', 'mirror', 'ribbon'].includes(wave.style) &&
         Number.isInteger(wave.gain) && wave.gain >= 50 && wave.gain <= 300) result.wave = { style: wave.style, gain: wave.gain }
@@ -82,7 +89,9 @@ export type DisplayPreferences = ReturnType<typeof displayPreferences>
 export type WorkspaceSnapshot = { revision: string; prefs: DisplayPreferences }
 
 export function withDisplay(local: Preferences, display: DisplayPreferences): Preferences {
-  return { ...local, ...display, voiceOrb: { ...display.voiceOrb, speaker: local.voiceOrb.speaker } }
+  // 只合并语音球外观。旧快照即使带有设备字段，也不能替另一个浏览器开启检测。
+  const { mode, react, sensitivity, droplet } = display.voiceOrb
+  return { ...local, ...display, talk: local.talk, voiceOrb: { ...local.voiceOrb, mode, react, sensitivity, droplet } }
 }
 
 export const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)

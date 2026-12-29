@@ -25,6 +25,7 @@ test('触屏可切换场景、改比例、与三维语音球互动、静音与�
   await button('全部场景').tap()
   await button('产品展示').tap()
   await expect(page.locator('.stage .active')).toHaveAttribute('src',/product.webp/)
+  await button('下一页素材').tap()
   await button('显示摄像头').tap()
   await expect(page.locator('.stage .active')).toHaveAttribute('src',/anchor.webp/)
   await button('主输出静音').tap()
@@ -41,7 +42,7 @@ test('窄屏弹窗的标题与按钮可到达，无横向滚动', async ({page})
   await page.goto('/',{waitUntil:'networkidle'})
   const button = (name: string) => page.getByRole('button',{name,exact:true})
   for (const label of ['批量编辑','编辑顶部文字','编辑底部文字','编辑ChatGPT文案','打开素材库','本地录像','工作台设置','主播资料','语音球设置',
-    '全部场景','添加场景','编辑主直播间','添加素材来源','TTS 配置','编辑摄像头','修改桌面捕获','音频来源设置','场景切换设置',
+    '全部场景','添加场景','编辑主直播间','添加素材来源','声音来源','TTS 配置','编辑摄像头','修改桌面捕获','音频来源设置','场景切换设置',
     '声波设置','更多直播控制','查看系统监测']) {
     if (['打开素材库','工作台设置','主播资料'].includes(label)) await openFromBrand(page,label)
     else if (label === '语音球设置') await openVoiceOrbSettings(page)
@@ -52,7 +53,11 @@ test('窄屏弹窗的标题与按钮可到达，无横向滚动', async ({page})
       await button('全部场景').tap()
       if (label !== '全部场景') await button(label).tap()
     }
-    else await button(label).tap()
+    else {
+      if (label === '编辑摄像头') await button('下一页素材').tap()
+      if (label === '修改桌面捕获') await button('上一页素材').tap()
+      await button(label).tap()
+    }
     const modal = page.locator('dialog[open]').last()
     await expect(modal).toBeVisible()
     const check = await modal.evaluate(el => {

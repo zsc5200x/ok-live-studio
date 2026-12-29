@@ -88,3 +88,30 @@ dialog .mix-volume input[type=range] { accent-color: #f486b5; }
   .mix-speech-link { margin-bottom: 6px; }
   .mix-volume { margin-block: 6px; }
 }
+
+.talk-settings { margin: 12px 0; padding: 10px 12px; background: #b18aff0c; border: 1px solid #be9aff26; border-radius: 12px; }
+.talk-settings small { display: block; margin-top: 6px; line-height: 1.55; }
+.talk-row { display: flex; align-items: center; gap: 6px; font-size: 13px; flex-wrap: wrap; }
+.talk-row + .talk-row { margin-top: 6px; }
+.talk-row > :first-child { margin-right: auto; }
+.talk-settings .talk-row .select { width: auto; max-width: 100%; min-height: 32px; }
+.talk-settings .talk-row .select select { min-height: 30px; font-size: 12px; padding-right: 26px; }
+.talk-key { display: inline-flex; align-items: center; gap: 9px; padding: 3px; font-size: 12px; color: #d4b7ff; }
+.talk-key kbd { min-width: 45px; border-radius: 6px; padding: 4px 9px; border: 1px solid #d0adff4a; border-bottom-width: 2px; background: #b587f417; color: #f3eaff; font: 600 13px system-ui; }
+.talk-key:hover kbd, .talk-key[aria-pressed=true] { color: white; background: #ab77f440; border-radius: 6px; }
+.talk-row .icon-button { width: 28px; height: 28px; }
+.talk-row .icon-button svg { width: 15px; }
+.microphone-settings .talk-settings { margin: 5px 0 9px; }
+.wave-input > small[role=status] { align-self: center; margin-top: 22px; }
+@media (max-height: 800px) {
+  dialog:has(.wave-preview) .modal-layout { --pad: 17px; }
+  dialog:has(.wave-preview) .modal-header { padding-block: 10px 7px; }
+  .wave-preview { height: clamp(62px, 10svh, 80px); }
+  .wave-preview + .talk-settings { padding-block: 6px; margin-block: 8px; }
+  .wave-methods.chips, .wave-input { margin-block: 8px; }
+  .wave-input + .muted { margin-bottom: 8px; line-height: 1.45; }
+  .wave-styles.chips button { padding-block: 6px; }
+  .wave-styles + .track-row { padding-bottom: 0; }
+  .wave-styles + .track-row .settings-row { min-height: 30px; }
+  .wave-styles ~ .actions { margin-top: 8px; }
+}

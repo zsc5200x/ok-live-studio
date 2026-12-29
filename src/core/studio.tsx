@@ -5,6 +5,8 @@ import { workspace } from './workspace'
 import { useRecording } from './recording'
 import { useCapture } from './capture'
 import { usePlaybackMeter } from './playback'
+import { useSpeakerMeter } from './speaker'
+import type { OutputSelection } from './outputDevices'
 import { useCommentSpeech } from './commentSpeech'
 import { useMicrophone } from './microphone'
 import { newSource, statusLabel, updateSource, visibleSource, type DialogId, type Preferences, type Scene, type Status } from './model'
@@ -14,6 +16,8 @@ function useController() {
   const setPrefs = workspace.update
   useEffect(workspace.watch, [])
   const [dialog, open] = useState<DialogId>(null)
+  const [bindingKey, setBindingKey] = useState(false)
+  useLayoutEffect(() => setBindingKey(false), [dialog])
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number>(0)
   const notify = useCallback((text: string) => {
@@ -41,6 +45,7 @@ function useController() {
   const library = useLibrary(notify)
   const media = library.find(source?.media)
   const [status, setStatus] = useState<Status>('offline')
+  const [meterEnded, setMeterEnded] = useState(false)
   const capture = useCapture(scene.id, source?.id, source?.media, status === 'paused', notify)
   const updateScene = (next: Scene) => setPrefs(p => ({
     ...p, scenes: p.scenes.map(s => s.id === next.id ? next : s),
@@ -63,6 +68,7 @@ function useController() {
   const [elapsed, setElapsed] = useState(0)
   const timing = useRef({ since: 0, accumulated: 0 })
   const changeStatus = (next: Status) => {
+    setMeterEnded(next === 'offline')
     if (next !== 'live') microphone.bridge.stop()
     if (next === 'offline') { capture.stopAll(); speech.reader.enable(false) }
     const now = performance.now()
@@ -116,6 +122,27 @@ function useController() {
   const playback = usePlaybackMeter()
   const speech = useCommentSpeech(prefs.speech, prefs.channels.master, status, playback.watch, notify)
   const microphone = useMicrophone(speech.reader, prefs.channels.mic, prefs.channels.master, prefs.speech, notify)
+  // 语音球和素材卡片共用这一条检测连接，翻页或切换场景不会重新接入。
+  const { voiceOrb } = prefs
+  const device = voiceOrb.speaker ? voiceOrb.output ?? { id: 'built-in', name: '内置扬声器' } : undefined
+  const listening = voiceOrb.react && prefs.motion && status !== 'paused' && !full
+  const sound = capture.sound
+  const meter = useSpeakerMeter(listening && !sound && !meterEnded ? device?.id : undefined)
+  const selectOutput = (next?: OutputSelection) => {
+    if (sound) capture.stopSound()
+    setMeterEnded(false)
+    if (next && next.id === device?.id && meter.state.phase !== 'ready') meter.retry()
+    patch({ voiceOrb: { ...voiceOrb, speaker: !!next, output: next && { id: next.id, name: next.name } } })
+  }
+  // 只有自动模式可以跟随播放总线或本页虚拟混音。指定设备断开或无声时不能串到其他音源。
+  const analyser = listening && !sound?.track.muted ? sound?.analyser ?? (!device ? playback.analyser : undefined) : undefined
+  const mixing = listening && !device && !sound && !analyser && (microphone.state.mic || microphone.state.speech)
+  const detected = !!device && meter.state.phase === 'ready'
+  const orbAudio = {
+    device, meter, ended: meterEnded, selectOutput, analyser,
+    speaker: detected ? meter.levels : mixing ? microphone.bridge.bands : undefined,
+    source: detected ? 'speaker' : analyser ? sound?.from ?? 'local' : mixing ? 'virtual' : 'idle',
+  }
   // 其他浏览器调整旋钮可以更新显示，但不能把本页已静音的真人麦或朗读重新送到虚拟设备。
   const { bridge, state: mix } = microphone
   const remoteMix = mix.mic || mix.speech || mix.pending ? undefined : otherMix
@@ -131,9 +158,9 @@ function useController() {
     if (mic || reading) notify('其他页面已恢复音量，本页已停止对应转发。如需继续请手动开启。')
   }), [bridge, mix.mic, mix.pending, mix.speech, notify])
   return {
-    prefs, sync, remoteMix, keyRevision, patch, save, notify, toast, dialog, open, close: () => open(null),
+    bindingKey, setBindingKey, prefs, sync, remoteMix, keyRevision, patch, save, notify, toast, dialog, open, close: () => open(null),
     scene, source, media, updateScene, applyAsset, chooseScene, nextScene, library,
-    status, changeStatus, elapsed, stats, system, cheer, capture,
+    status, changeStatus, elapsed, stats, system, cheer, capture, orbAudio,
     stage, preview, full, fullscreen, record, audioPlaying, playAudio, playback, speech, microphone,
   }
 }

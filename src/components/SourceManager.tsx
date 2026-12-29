@@ -4,6 +4,7 @@ import { kinds, newSource, updateSource, type Kind, type Source } from '../core/
 import { useStudio } from '../core/studio'
 import { Actions, Confirm, Heading, IconButton, MediaPicker, Modal, Toggle } from './ui'
 import SpeechTile from './SpeechTile'
+import { OrbSourceTile } from './OrbSource'
 
 const glyph = { camera: Aperture, video: Clapperboard, desktop: Monitor, image: Image, browser: Globe2, background: Layers3 }
 const tips: Record<Kind, string> = {
@@ -16,14 +17,14 @@ const tips: Record<Kind, string> = {
 }
 
 function Editor({ initial, cancel, remove, onAdded }: {
-  initial?: Source; cancel: () => void; remove: (s: Source) => void; onAdded: () => void
+  initial?: Source; cancel: () => void; remove: (s: Source) => void; onAdded: (s: Source) => void
 }) {
   const { updateScene, scene, notify } = useStudio()
   const [form, setForm] = useState(initial ?? (() => newSource('image')))
   const patch = (partial: Partial<Source>) => setForm(old => ({ ...old, ...partial }))
   function submit() {
     updateScene(updateSource(scene, { ...form, name: form.name.trim() }, form.visible && form.enabled))
-    if (!initial) onAdded()
+    if (!initial) onAdded(form)
     cancel()
     notify(initial ? '素材来源已更新' : '已添加素材来源')
   }
@@ -53,8 +54,21 @@ function Editor({ initial, cancel, remove, onAdded }: {
   </Modal>
 }
 
+function sourceCards(sources: Source[]) {
+  // 固定两个工作台入口，只重排卡片，不改变场景图层或用户编辑过的摄像头。
+  const backdrop = sources.slice(0, 6).find(item => item.kind === 'background' &&
+    item.name === kinds.background && !item.locked && item.enabled && item.visible &&
+    (item.media === 'dusk' || item.media === 'standby'))
+  const cards: (Source | 'orbSource' | 'speech')[] = sources.filter(item => item !== backdrop)
+  const camera = cards.findIndex(item => typeof item !== 'string' && item.kind === 'camera')
+  if (camera >= 0 && camera < 4) cards.splice(4, 0, ...cards.splice(camera, 1))
+  cards.splice(1, 0, 'orbSource')
+  cards.splice(5, 0, 'speech')
+  return cards
+}
+
 export default function SourceManager() {
-  const { scene, source, updateScene, notify, capture } = useStudio()
+  const { scene, source, updateScene, notify, capture, orbAudio } = useStudio()
   const [editing, edit] = useState<Source | 'new'>()
   const [removing, remove] = useState<Source>()
   const [page, setPage] = useState(0)
@@ -62,18 +76,13 @@ export default function SourceManager() {
   const [windowSource, setWindowSource] = useState<string>()
   const picking = capture.pending === 'window'
   const captureId = capture.video || picking ? windowSource : undefined
-  // 默认底图仍参与画面合成。自定义背景和追加的素材保留各自的编辑入口。
-  const backdrop = scene.sources.slice(0, 6).find(item => item.kind === 'background' &&
-    item.name === kinds.background && !item.locked && item.enabled && item.visible &&
-    (item.media === 'dusk' || item.media === 'standby'))
-  const cards: (Source | 'speech')[] = scene.sources.filter(item => item !== backdrop)
-  cards.splice(5, 0, 'speech')
+  const cards = sourceCards(scene.sources)
   const numPages = Math.ceil(cards.length / 6)
   const current = Math.max(0, Math.min(page, numPages - 1))
   function pickWindow(item: Source) {
     if (item.locked) { notify('请先解锁' + item.name); return }
     setWindowSource(item.id)
-    void capture.start('window')
+    void capture.start('window', undefined, !orbAudio.device)
   }
   function stopWindow() {
     capture.stopWindow()
@@ -107,6 +116,7 @@ export default function SourceManager() {
     <div className="source-grid">
       {!scene.sources.length && <button className="empty-source" onClick={() => edit('new')}><Plus />添加素材来源</button>}
       {cards.slice(current*6,current*6+6).map(item => {
+        if (item === 'orbSource') return <OrbSourceTile key="orbSource" />
         if (item === 'speech') return <SpeechTile key="speech" />
         const Icon = glyph[item.kind]
         const canCapture = item.kind === 'desktop' && (!captureId || captureId === item.id)
@@ -120,7 +130,7 @@ export default function SourceManager() {
           <div className="source-line">
             {canCapture ? <button type="button" className="source-name capture-window" disabled={!!capture.pending}
               aria-label={customName ? action + ' · ' + item.name : action} aria-busy={picking}
-              title={item.name + (sharing ? ' · 重新选择共享窗口' : ' · 选择窗口、标签页或屏幕，可同时共享音频')}
+              title={item.name + (sharing ? ' · 重新选择共享窗口' : orbAudio.device ? ' · 捕获窗口画面，保留语音球的声音来源' : ' · 选择窗口、标签页或屏幕，可同时共享音频')}
               onClick={() => pickWindow(item)}>
               <span>{picking ? '选择中' : customName ? item.name : action}</span>
               {sharing && <Repeat2 />}
@@ -149,7 +159,7 @@ export default function SourceManager() {
       })}
     </div>
     {editing && <Editor initial={editing === 'new' ? undefined : editing} cancel={() => edit(undefined)} remove={remove}
-      onAdded={() => setPage(Math.floor(cards.length / 6))} />}
+      onAdded={item => setPage(Math.floor(sourceCards([...scene.sources, item]).indexOf(item) / 6))} />}
     {removing && <Confirm title="删除素材来源" label="确认删除"
       text={'将从「' + scene.name + '」移除「' + removing.name + '」，本地素材文件会保留。'}
       cancel={() => remove(undefined)} onConfirm={() => drop(removing)} />}

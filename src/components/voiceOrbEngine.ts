@@ -663,9 +663,9 @@ export class VoiceOrbEngine {
 
   update(next: OrbEngineOptions) {
     const modeChanged = next.mode !== this.opts.mode
-    const sourceLost = (!!this.opts.analyser && !next.analyser) || (!!this.opts.speaker && !next.speaker)
+    const sourceChanged = this.opts.analyser !== next.analyser || this.opts.speaker !== next.speaker
     this.opts = { ...next }
-    if (sourceLost) {
+    if (sourceChanged) {
       this.reportedLevel = 0
       this.prevLow = this.prevMid = this.prevHigh = 0
       this.canvas.dataset.level = '0'
@@ -751,7 +751,7 @@ export class VoiceOrbEngine {
   private sampleInput(now: number): AudioFrame | null {
     const boost = this.opts.sensitivity / 100
 
-    // 1. 内置扬声器实时 CoreAudio 电平流（每 ~32ms 更新一帧）
+    // 1. 所选设备的实时 Core Audio 电平流（每 ~32ms 更新一帧）
     const spk = this.opts.speaker
     if (spk) {
       const stale = spk.time <= 0 || (spk.rms > 0 && now - spk.time > 220)

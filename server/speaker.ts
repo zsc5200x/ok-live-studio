@@ -7,6 +7,7 @@ import type { Readable, Writable } from 'node:stream'
 import { promisify } from 'node:util'
 import type { Connect } from 'vite'
 import { isLocalStudio } from './local'
+import { outputId, readOutputs } from '../src/core/outputDevices'
 
 async function buildMeter(root: string) {
   const dir = resolve(root, 'node_modules/.cache/ok-live-studio')
@@ -26,67 +27,85 @@ async function buildMeter(root: string) {
   return file
 }
 
-// 所有已开启的本机页面共享同一只读 tap。最后一个页面断开时，通过关闭 stdin 释放 Core Audio。
-export function speakerMiddleware(root: string): Connect.NextHandleFunction {
-  const clients = new Set<ServerResponse>()
-  let building: Promise<string> | undefined
-  let child: ChildProcessByStdio<Writable, Readable, null> | undefined
-  let hello = ''
+type Meter = {
+  clients: Set<ServerResponse>
+  child?: ChildProcessByStdio<Writable, Readable, null>
+  hello?: string
+}
 
-  function finish(reason: string) {
-    child = undefined
-    hello = ''
-    for (const client of clients) client.end(JSON.stringify({ error: reason }) + '\n')
-    clients.clear()
+// 同一输出的所有页面共用一个只读 tap。不同设备的连接、首帧、重试和释放彼此独立。
+export function speakerMiddleware(root: string): Connect.NextHandleFunction {
+  const meters = new Map<string, Meter>()
+  let building: Promise<string> | undefined
+  const binary = () => building ??= buildMeter(root).finally(() => { building = undefined })
+
+  function finish(id: string, meter: Meter, reason: string) {
+    if (meters.get(id) !== meter) return
+    meters.delete(id)
+    for (const client of meter.clients) client.end(JSON.stringify({ error: reason }) + '\n')
   }
 
-  async function start() {
-    building ??= buildMeter(root).finally(() => { building = undefined })
-    const file = await building
-    if (child || !clients.size) return
-    const proc = child = spawn(file, [], { stdio: ['pipe', 'pipe', 'ignore'] })
+  async function start(id: string, meter: Meter) {
+    const file = await binary()
+    if (meters.get(id) !== meter) return
+    const proc = meter.child = spawn(file, ['--device', id], { stdio: ['pipe', 'pipe', 'ignore'] })
     proc.stdin.on('error', () => proc.stdin.destroy())
     const lines = createInterface({ input: proc.stdout })
     lines.on('line', line => {
-      if (child !== proc) return
-      if (line.startsWith('{')) hello = line
-      for (const client of clients) {
+      if (meters.get(id) !== meter) return
+      if (line.startsWith('{')) meter.hello = line
+      for (const client of meter.clients) {
         if (!client.destroyed && !client.writableNeedDrain) client.write(line + '\n')
       }
     })
-    proc.once('error', () => {
-      if (child === proc) finish('unavailable')
-    })
-    proc.once('close', code => {
-      if (child === proc) finish(code === 2 ? 'missing' : code === 3 ? 'permission' : 'unavailable')
-    })
+    proc.once('error', () => finish(id, meter, 'unavailable'))
+    proc.once('close', code => finish(id, meter, code === 2 ? 'missing' : code === 3 ? 'permission' : 'unavailable'))
+  }
+
+  async function list(res: ServerResponse) {
+    const file = await binary()
+    if (res.destroyed) return
+    const { stdout } = await promisify(execFile)(file, ['--devices'], { timeout: 5000 })
+    const outputs = readOutputs(JSON.parse(stdout))
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(outputs))
   }
 
   return (req, res, next) => {
-    if (req.url !== '/api/audio/speaker-levels') return next()
+    const devices = req.url === '/api/audio/outputs'
+    if (!devices && req.url !== '/api/audio/speaker-levels') return next()
     if (req.method !== 'POST') return void res.writeHead(405).end()
-    if (!isLocalStudio(req) || req.headers['x-studio-output'] !== 'built-in') return void res.writeHead(403).end()
-    res.writeHead(200, {
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-store, no-transform',
-      'X-Content-Type-Options': 'nosniff',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-    })
+    const id = req.headers['x-studio-output']
+    if (!isLocalStudio(req)) return void res.writeHead(403).end()
+    res.setHeader('Cache-Control', 'no-store, no-transform')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    if (devices) {
+      if (id !== 'list') return void res.writeHead(403).end()
+      if (process.platform !== 'darwin') return void res.writeHead(503).end()
+      void list(res).catch(() => { if (!res.destroyed) res.writeHead(503).end() })
+      return
+    }
+    if (!outputId(id)) return void res.writeHead(403).end()
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' })
     if (process.platform !== 'darwin') return void res.end('{"error":"unavailable"}\n')
     res.flushHeaders()
-    clients.add(res)
+    const meter: Meter = meters.get(id) ?? { clients: new Set() }
+    meter.clients.add(res)
     res.once('close', () => {
-      clients.delete(res)
-      if (clients.size || !child) return
-      const proc = child
-      child = undefined
-      hello = ''
+      meter.clients.delete(res)
+      if (meter.clients.size || meters.get(id) !== meter) return
+      meters.delete(id)
+      const proc = meter.child
+      if (!proc) return
       proc.stdin.end()
       const timeout = setTimeout(() => proc.kill(), 2000)
       timeout.unref()
       proc.once('close', () => clearTimeout(timeout))
     })
-    if (hello) res.write(hello + '\n')
-    if (!child) void start().catch(() => finish('unavailable'))
+    if (meter.hello) res.write(meter.hello + '\n')
+    if (!meters.has(id)) {
+      meters.set(id, meter)
+      void start(id, meter).catch(() => finish(id, meter, 'unavailable'))
+    }
   }
 }

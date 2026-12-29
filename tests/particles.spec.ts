@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockMicrophone } from './microphoneFixtures'
+import { manualMode, mockMicrophone } from './microphoneFixtures'
 import { button } from './liveFixtures'
 
 const wave = (page: Page) => page.locator('.wave-canvas')
@@ -19,7 +19,8 @@ const pixels = (page: Page) => wave(page).evaluate((canvas: HTMLCanvasElement) =
   return sum
 })
 
-async function setup(page: Page) {
+async function setup(page: Page, manual = true) {
+  if (manual) await manualMode(page)
   await mockMicrophone(page)
   await page.route('**/api/tts/status', r => r.fulfill({ json: { local: true, cloud: 'none' } }))
   await page.route('**/api/tts/synthesize', r => r.abort())
@@ -332,4 +333,23 @@ test('手机上减少动态效果时电平可读，静音不跳动，恢复动�
   const still = await pixels(page)
   await page.waitForTimeout(250)
   expect(await pixels(page)).toBe(still)
+})
+
+test('按住说话使用浏览器输入，松键后迟到的授权立即关轨，下一次可用', async ({ page }) => {
+  await setup(page, false)
+  await browserInputs(page)
+  await button(page, '声波设置').click()
+  const browser = button(page, '浏览器')
+  if (await browser.count()) await browser.click()
+  await button(page, '完成').click()
+  await page.evaluate(() => { window.particleTest.hold = true })
+  await page.keyboard.down('Meta')
+  await expect.poll(() => requests(page)).toEqual(['usb'])
+  await page.keyboard.up('Meta')
+  await page.evaluate(() => { window.particleTest.hold = false; window.particleTest.release!() })
+  await expect.poll(() => states(page)).toEqual(['ended'])
+  await page.keyboard.down('Meta')
+  await expect(source(page)).toHaveAttribute('data-source', 'local')
+  await page.keyboard.up('Meta')
+  await expect.poll(() => states(page)).toEqual(['ended', 'ended'])
 })

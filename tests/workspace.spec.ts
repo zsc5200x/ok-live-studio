@@ -141,6 +141,7 @@ test('迁移首个浏览器的显示与朗读配置，保留两端原设置和�
   first.running = false
   first.speech.engine = 'tencent'
   first.musicId = 'local-only'
+  first.talk = { mode: 'mix', key: 'KeyV' }
   const second = defaults()
   second.header.title = '浏览器二'
   second.speech.speed = 1.2
@@ -150,6 +151,7 @@ test('迁移首个浏览器的显示与朗读配置，保留两端原设置和�
   expect(initial.prefs).toEqual(displayPreferences(first))
   expect(initial.prefs.speech).toEqual(first.speech)
   expect(initial.prefs).not.toHaveProperty('musicId')
+  expect(initial.prefs).not.toHaveProperty('talk')
   expect(initial.prefs.voiceOrb).not.toHaveProperty('speaker')
   await site.restart()
   await a.reload()
@@ -175,6 +177,7 @@ test('迁移首个浏览器的显示与朗读配置，保留两端原设置和�
     const cached = await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), cache)
     expect(cached.speech).toEqual(first.speech)
     expect(cached.musicId).toBe(original.musicId)
+    expect(cached.talk).toEqual(original.talk)
   }
   await openFromBrand(b, '工作台设置')
   await expect(b.getByRole('dialog')).toContainText('已在本机浏览器间同步')
@@ -262,6 +265,7 @@ test('保存后立刻刷新，另一端能收到最后的文字和图层变化�
   await a.reload()
   await expect(footer(a)).toHaveText('立即刷新')
   await expect(footer(b)).toHaveText('立即刷新')
+  await button(b, '下一页素材').click()
   await button(b, '隐藏摄像头').click()
   await expect(a.locator('.preview .feed.active')).toHaveAttribute('src', './media/dusk.webp')
   await openFromBrand(a, '打开素材库')
@@ -277,6 +281,7 @@ test('远端恢复音量不会使已静音的麦克风和评论朗读重新转�
   const a = await site.visit()
   const b = await site.visit()
   await button(a, '麦克风配置').click()
+  await a.getByLabel('开麦方式').selectOption('manual')
   await a.getByRole('switch', { name: '真人麦克风', exact: true }).click()
   await a.getByRole('switch', { name: '转发评论朗读', exact: true }).click()
   await expect(a.getByRole('dialog')).toContainText('两路已连接')

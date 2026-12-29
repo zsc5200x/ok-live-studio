@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { button, comment, connect, emit, setup, signal, status } from './liveFixtures'
-import { mockMicrophone } from './microphoneFixtures'
+import { manualMode, mockMicrophone } from './microphoneFixtures'
 
 const dialog = (p: Page) => p.getByRole('dialog')
 const control = (p: Page, name: string) => p.getByRole('switch', { name, exact: true })
@@ -14,6 +14,7 @@ const done = (p: Page) => button(p, '完成').click()
 const stop = (p: Page) => dialog(p).getByRole('button', { name: '停止全部转发' }).click()
 
 async function prepare(page: Page) {
+  await manualMode(page)
   await mockMicrophone(page)
   await page.route('**/api/tts/synthesize', r => r.fulfill({ body: signal().buffer, contentType: 'audio/wav' }))
   await page.route('**/api/tts/status', r => r.fulfill({ json: { local: true, cloud: 'none' } }))

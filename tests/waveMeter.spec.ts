@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { button } from './liveFixtures'
-import { mockMicrophone } from './microphoneFixtures'
+import { manualMode, mockMicrophone } from './microphoneFixtures'
 import { micEndpoint, micHeader } from '../src/core/microphoneTypes'
 import { webIssue } from '../src/core/waveAccess'
 
@@ -26,7 +26,8 @@ const choose = async (page: Page) => {
 }
 
 // 真实设备请求在页面和网络两层拦截。流分块返回数值，授权等待期间绝不报告连接成功。
-async function setup(page: Page) {
+async function setup(page: Page, manual = true) {
+  if (manual) await manualMode(page)
   await mockMicrophone(page)
   await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
   await page.route('**/api/tts/**', r => r.abort())
@@ -259,4 +260,57 @@ test('区分网站权限、系统权限、暂时占用、设备缺失', () => {
   expect(webIssue(new DOMException('Permission denied by system', 'NotAllowedError')).title).toContain('系统')
   expect(webIssue(new DOMException('', 'NotReadableError')).title).toContain('无法读取')
   expect(webIssue(new DOMException('', 'NotFoundError')).title).toContain('未找到')
+})
+
+test('默认按住左右 Command 仅采集本机音量，短按、组合键、松开、失焦均安全', async ({ page }) => {
+  await setup(page, false)
+  await expect(page.locator('.wave-listen-btn')).toHaveText('按住 ⌘')
+  await page.evaluate(() => { window.waveTest.value = 15000 })
+  await page.keyboard.press('Meta')
+  await page.keyboard.press('Meta+c')
+  await page.waitForTimeout(260)
+  expect((await observed(page)).opened).toEqual([])
+  await page.keyboard.down('MetaLeft')
+  await expect(source(page)).toHaveAttribute('data-source', 'mac')
+  await expect.poll(() => level(page)).toBeGreaterThan(60)
+  await page.keyboard.down('MetaLeft')
+  await page.keyboard.up('MetaLeft')
+  await expect(source(page)).toHaveAttribute('data-source', 'idle')
+  expect(await observed(page)).toMatchObject({ opened: [7], stops: 1, active: 0 })
+  await page.keyboard.down('MetaRight')
+  await expect(source(page)).toHaveAttribute('data-source', 'mac')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(source(page)).toHaveAttribute('data-source', 'idle')
+  await page.keyboard.up('MetaRight')
+  expect(await observed(page)).toMatchObject({ opened: [7, 7], stops: 2, active: 0 })
+  expect(await page.evaluate(() => window.mixTest)).toMatchObject({ open: 0, browserMic: 0, plays: 0 })
+})
+
+test('改键、录入取消、等待本机授权松键、静音和恢复默认', async ({ page }) => {
+  await setup(page, false)
+  await button(page, '声波设置').click()
+  await expect(page.getByLabel('开麦方式')).toHaveValue('local')
+  await button(page, '修改开麦键').click()
+  await page.keyboard.press('Escape')
+  await expect(button(page, '修改开麦键')).toContainText('Command')
+  await button(page, '修改开麦键').click()
+  await page.keyboard.press('KeyV')
+  await expect(button(page, '修改开麦键')).toContainText('V')
+  await button(page, '完成').click()
+  expect((await observed(page)).opened).toEqual([])
+  await page.keyboard.down('v')
+  await expect.poll(async () => (await observed(page)).active).toBe(1)
+  await page.keyboard.up('v')
+  await page.evaluate(() => { window.waveTest.value = 15000 })
+  await expect(source(page)).toHaveAttribute('data-source', 'idle')
+  await button(page,'麦克风静音').click()
+  await page.keyboard.press('v')
+  expect(await observed(page)).toMatchObject({ opened: [7], stops: 1, active: 0 })
+  await page.reload()
+  await expect(page.locator('.wave-listen-btn')).toHaveText('按住 V')
+  await button(page, '麦克风配置').click()
+  await button(page, '恢复默认按键').click()
+  await expect(button(page, '修改开麦键')).toContainText('Command')
+  await button(page, '完成').click()
+  await expect(page.locator('.wave-listen-btn')).toHaveText('按住 ⌘')
 })
